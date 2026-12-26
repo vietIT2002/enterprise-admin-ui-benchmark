@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en" class="scroll-pb-24">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New expense claim · HR and finance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  main:focus { outline: none; }
+  [aria-invalid="true"], [data-invalid="true"] { border-color: #dc2626 !important; }
+  dialog::backdrop { background: rgb(15 23 42 / .4); }
+  /* Below 1200px each expense is a labelled block, so nothing scrolls sideways on a phone. */
+  @media (max-width: 1199px) {
+    #lines-table, #lines-table tbody, #lines-table tr, #lines-table td { display: block; width: 100%; }
+    #lines-table thead { display: none; }
+    #lines-table tr.line { padding: .5rem 0; border-top: 1px solid #e2e8f0; }
+    #lines-table td { padding: .25rem .75rem; text-align: left; }
+    #lines-table td[data-label]::before { content: attr(data-label); display: block; font-weight: 500; margin-bottom: .125rem; }
+    #lines-table td input, #lines-table td select, #lines-table td button { min-height: 40px; }
+  }
+</style>
+</head>
+<body class="bg-white text-sm text-slate-900 antialiased" style="font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<!-- Icons: Lucide (https://lucide.dev), ISC License -->
+<svg hidden>
+  <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3v3a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.234 20.252 21 12.3a4 4 0 0 0-5.657-5.657L7.06 14.93a2 2 0 1 0 2.83 2.83l7.78-7.78"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h16M4 19h16"/></symbol>
+  <symbol id="i-loader" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+</svg>
+
+<div id="page" class="min-h-screen md:flex">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to main content</a>
+  <div class="flex h-12 items-center gap-2 border-b border-slate-200 px-2 md:hidden">
+    <button type="button" popovertarget="sidebar" aria-label="Main menu" title="Main menu" class="inline-flex size-10 items-center justify-center rounded hover:bg-slate-100"><svg class="size-4" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    <span class="font-semibold">HR and finance</span>
+  </div>
+  <aside id="sidebar" popover class="m-0 w-56 shrink-0 border-r border-slate-200 bg-slate-50 p-0 text-slate-900 max-md:top-12 max-md:h-[calc(100%-3rem)] md:static md:block md:h-auto">
+    <div class="hidden h-12 items-center px-4 font-semibold md:flex">HR and finance</div>
+    <nav aria-label="Main" class="px-2 pb-4">
+      <p class="px-2 pb-1 pt-3 text-xs font-medium text-slate-600">My work</p>
+      <a href="#" data-leave aria-current="page" class="flex h-8 items-center gap-2 rounded bg-slate-200 px-2 font-medium"><svg class="size-4" aria-hidden="true"><use href="#i-receipt"/></svg>Expense claims</a>
+      <a href="#" data-leave class="flex h-8 items-center gap-2 rounded px-2 text-slate-700 hover:bg-slate-100"><svg class="size-4" aria-hidden="true"><use href="#i-calendar"/></svg>Leave</a>
+      <a href="#" data-leave class="flex h-8 items-center gap-2 rounded px-2 text-slate-700 hover:bg-slate-100"><svg class="size-4" aria-hidden="true"><use href="#i-wallet"/></svg>Payslips</a>
+    </nav>
+  </aside>
+
+  <main id="main" tabindex="-1" class="min-w-0 flex-1">
+    <div class="px-4 pt-4 md:px-6">
+      <nav aria-label="Breadcrumb" class="text-slate-600"><a href="#" data-leave class="inline-flex min-h-6 items-center hover:underline">Expense claims</a> <span aria-hidden="true">/</span> <span aria-current="page" id="crumb">New claim</span></nav>
+      <h1 id="title" tabindex="-1" class="mt-2 text-xl font-semibold">New expense claim</h1>
+    </div>
+
+    <div id="loading" aria-busy="true" aria-label="Loading claim form" class="max-w-5xl space-y-6 px-4 py-4 md:px-6"></div>
+
+    <div id="load-error" hidden role="alert" class="mx-4 mt-4 max-w-2xl rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800 md:mx-6">
+      <p class="flex items-center gap-2 font-medium"><svg class="size-4" aria-hidden="true"><use href="#i-alert"/></svg>The claim form could not be loaded.</p>
+      <p class="mt-1 pl-6">Check your connection, then try again.</p>
+      <button type="button" id="retry" class="ml-6 mt-2 h-8 rounded border border-red-300 bg-white px-3 hover:bg-red-100">Retry</button>
+      <a href="#" class="ml-3 underline">Back to expense claims</a>
+    </div>
+
+    <form id="form" hidden novalidate class="px-4 md:px-6">
+      <p class="mt-1 text-slate-600">* Required</p>
+      <div role="alert"><div id="banner" hidden class="mt-3 max-w-5xl rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800"></div></div>
+      <div id="summary" role="status"></div>
+
+      <div id="fields" class="max-w-5xl space-y-8 pb-6 pt-4">
+        <section aria-labelledby="h-you" class="space-y-3">
+          <h2 id="h-you" class="border-b border-slate-200 pb-1 text-base font-semibold">Claimant and payment</h2>
+          <dl id="who" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1"></dl>
+        </section>
+
+        <section aria-labelledby="h-trip" class="max-w-xl space-y-2">
+          <h2 id="h-trip" class="border-b border-slate-200 pb-1 text-base font-semibold">Business trip</h2>
+          <div>
+            <label class="block font-medium" for="purpose">Purpose <span aria-hidden="true" class="text-red-700">*</span></label>
+            <input id="purpose" required maxlength="120" autocomplete="off" placeholder="Client onboarding workshop" aria-describedby="purpose-error" class="mt-1 h-10 w-full rounded border border-slate-300 px-2 sm:h-8">
+            <p id="purpose-error" class="min-h-5 text-red-700"></p>
+          </div>
+          <div>
+            <label class="block font-medium" for="destination">Destination <span aria-hidden="true" class="text-red-700">*</span></label>
+            <input id="destination" required maxlength="80" autocomplete="off" placeholder="Đà Nẵng" aria-describedby="destination-error" class="mt-1 h-10 w-full rounded border border-slate-300 px-2 sm:h-8">
+            <p id="destination-error" class="min-h-5 text-red-700"></p>
+          </div>
+          <div class="flex flex-wrap gap-4">
+            <div class="w-44">
+              <label class="block font-medium" for="start">Start date <span aria-hidden="true" class="text-red-700">*</span></label>
+              <input id="start" type="date" required min="2020-01-01" aria-describedby="start-error" class="mt-1 h-10 w-full rounded border border-slate-300 px-2 sm:h-8">
+              <p id="start-error" class="min-h-5 text-red-700"></p>
+            </div>
+            <div class="w-44">
+              <label class="block font-medium" for="end">End date <span aria-hidden="true" class="text-red-700">*</span></label>
+              <input id="end" type="date" required min="2020-01-01" aria-describedby="end-error" class="mt-1 h-10 w-full rounded border border-slate-300 px-2 sm:h-8">
+              <p id="end-error" class="min-h-5 text-red-700"></p>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="h-lines" class="space-y-3">
+          <h2 id="h-lines" class="border-b border-slate-200 pb-1 text-base font-semibold">Expenses</h2>
+          <p class="text-slate-600" id="rules"></p>
+          <div class="rounded-md border border-slate-200">
+            <table id="lines-table" class="w-full table-fixed border-collapse">
+              <caption class="sr-only">Expenses in this claim</caption>
+              <thead class="bg-slate-50 text-slate-700">
+                <tr class="h-10 border-b border-slate-200">
+                  <th scope="col" class="w-40 px-2 text-left font-medium">Date <span aria-hidden="true" class="text-red-700">*</span></th>
+                  <th scope="col" class="w-36 px-2 text-left font-medium">Category <span aria-hidden="true" class="text-red-700">*</span></th>
+                  <th scope="col" class="px-2 text-left font-medium">Description <span aria-hidden="true" class="text-red-700">*</span></th>
+                  <th scope="col" class="w-32 px-2 text-right font-medium">Amount (₫) <span aria-hidden="true" class="text-red-700">*</span></th>
+                  <th scope="col" class="w-36 px-2 text-left font-medium">Receipts</th>
+                  <th scope="col" class="w-12"><span class="sr-only">Remove</span></th>
+                </tr>
+              </thead>
+              <tbody id="lines"></tbody>
+            </table>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" id="add" class="inline-flex h-10 items-center gap-1.5 rounded border border-slate-300 px-3 hover:bg-slate-50 sm:h-8"><svg class="size-4" aria-hidden="true"><use href="#i-plus"/></svg>Add expense</button>
+            <p id="lines-error" role="alert" class="text-red-700"></p>
+            <p id="file-error" role="alert" class="text-red-700"></p>
+          </div>
+          <div class="ml-auto flex w-72 justify-between border-t border-slate-300 pt-2 text-base font-semibold"><span>Total to reimburse</span><span id="total" class="tabular-nums"></span></div>
+        </section>
+
+        <section aria-labelledby="h-note" class="max-w-xl space-y-2">
+          <h2 id="h-note" class="border-b border-slate-200 pb-1 text-base font-semibold">Note to approver</h2>
+          <div>
+            <label class="block font-medium" for="note">Note</label>
+            <textarea id="note" rows="3" maxlength="500" aria-describedby="note-help" class="mt-1 w-full rounded border border-slate-300 px-2 py-1"></textarea>
+            <p id="note-help" class="text-slate-600">Optional. Explain anything unusual, up to 500 characters.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 md:-mx-6 md:px-6">
+        <span class="mr-auto font-semibold tabular-nums" id="bar-total"></span>
+        <span id="dirty" role="status" class="text-slate-600"></span>
+        <button type="button" id="cancel" class="h-10 rounded border border-slate-300 px-3 hover:bg-slate-50 sm:h-8">Cancel</button>
+        <button type="submit" id="send" class="inline-flex h-10 items-center gap-1.5 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800 aria-disabled:opacity-70 sm:h-8">Submit claim</button>
+      </div>
+    </form>
+
+    <div id="done" hidden class="max-w-3xl space-y-6 px-4 py-4 md:px-6"></div>
+  </main>
+</div>
+
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-slate-200 p-5 shadow-lg">
+  <h2 id="confirm-title" class="text-base font-semibold"></h2>
+  <p id="confirm-text" class="mt-2 text-slate-700"></p>
+  <div class="mt-4 flex justify-end gap-2">
+    <button type="button" id="confirm-no" autofocus class="h-10 rounded border border-slate-300 px-3 hover:bg-slate-50 sm:h-8"></button>
+    <button type="button" id="confirm-yes" class="h-10 rounded px-3 font-medium text-white sm:h-8"></button>
+  </div>
+</dialog>
+
+<dialog id="files" aria-labelledby="files-title" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg border border-slate-200 p-5 shadow-lg">
+  <h2 id="files-title" tabindex="-1" class="text-base font-semibold"></h2>
+  <div id="files-body" class="mt-3"></div>
+  <div class="mt-4 flex justify-end gap-2" id="files-actions"></div>
+</dialog>
+
+<input type="file" id="picker" multiple accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" class="hidden" tabindex="-1" aria-hidden="true">
+<div id="toast" role="status" class="fixed right-4 top-4 z-50 max-w-[calc(100%-2rem)]"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
+const icon = (n, more = '') => `<svg class="size-4 shrink-0 ${more}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const money = (n) => new Intl.NumberFormat('vi-VN').format(n) + ' ₫';
+const num = (n) => new Intl.NumberFormat('vi-VN').format(n);
+const day = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const sizeText = (b) => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+const kind = (name) => name.split('.').pop().toUpperCase().replace('JPEG', 'JPG');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+const EMPLOYEE = { name: 'Nguyễn Thu Trang', code: 'NV-0482', dept: 'Customer Success', approver: 'Trần Minh Quân', approverRole: 'Department manager', bank: 'Vietcombank •••• 6819' };
+const CATEGORIES = ['Flights', 'Accommodation', 'Ground transport', 'Meals', 'Client entertainment', 'Conference fees', 'Other'];
+const RECEIPT_OVER = 200000, MAX_BYTES = 10 * 1024 * 1024, MAX_AMOUNT = 1000000000;
+const STORE = 'expense-claim-';
+
+const params = new URLSearchParams(location.search), forced = params.get('state');
+let lines = [], nextKey = 1, errors = {}, dirty = false, sending = false, submitted = false, failOnce = forced === 'save-error';
+
+const newLine = (d = {}) => ({ key: nextKey++, date: '', cat: '', desc: '', amt: '', files: [], ...d });
+const amountOf = (text) => { const t = text.trim(); return /^(\d+|\d{1,3}([.,]\d{3})+)$/.test(t) ? Number(t.replace(/[.,]/g, '')) : NaN; };
+const total = () => lines.reduce((s, l) => s + (amountOf(l.amt) > 0 && amountOf(l.amt) <= MAX_AMOUNT ? amountOf(l.amt) : 0), 0);
+const isBlank = (l) => !l.date && !l.cat && !l.desc && !l.amt && !l.files.length;
+
+/* Validation */
+const lineFor = (id) => { const m = id.match(/^l(\d+)-(\w+)$/); if (!m) return null; const i = lines.findIndex((l) => l.key === +m[1]); return i < 0 ? null : { i, line: lines[i], field: m[2] }; };
+function problem(id) {
+  const at = lineFor(id);
+  if (!at) {
+    const v = $(id).value.trim();
+    if (id === 'purpose') return v ? '' : 'Enter the purpose of the trip';
+    if (id === 'destination') return v ? '' : 'Enter the destination';
+    if (!v) return id === 'start' ? 'Enter the start date' : 'Enter the end date';
+    if (v < '2020-01-01') return 'Enter a full four-digit year';
+    if (id === 'end' && $('start').value && v < $('start').value) return 'Enter an end date on or after the start date';
+    return '';
+  }
+  const { i, line, field } = at;
+  let m = '';
+  if (field === 'date') m = !line.date ? 'Enter the date' : line.date > today() ? 'Enter a date that is not in the future' : line.date < '2020-01-01' ? 'Enter a full four-digit year' : '';
+  if (field === 'cat') m = line.cat ? '' : 'Choose a category';
+  if (field === 'desc') m = line.desc.trim() ? '' : 'Describe what was paid for';
+  if (field === 'amt') { const n = amountOf(line.amt); m = !line.amt.trim() ? 'Enter the amount' : !(n > 0) ? 'Enter a whole amount in ₫, like 350.000' : n > MAX_AMOUNT ? `Enter ${money(MAX_AMOUNT)} or less` : ''; }
+  if (field === 'rcpt') m = amountOf(line.amt) > RECEIPT_OVER && !line.files.length ? `Attach a receipt: required above ${money(RECEIPT_OVER)}` : '';
+  return m && `Expense ${i + 1}: ${m}`;
+}
+function check(id) {
+  if (!$(id)) return;
+  errors[id] = problem(id);
+  const bad = !!errors[id], el = $(id);
+  if (id.endsWith('-rcpt')) el.dataset.invalid = bad; else el.setAttribute('aria-invalid', bad);
+  const out = $(id + '-error');
+  out.textContent = errors[id];
+  const row = out.closest('tr');
+  if (row) row.hidden = ![...row.querySelectorAll('p')].some((p) => p.textContent);
+  drawSummary();
+}
+const allIds = () => ['purpose', 'destination', 'start', 'end', ...lines.flatMap((l) => ['date', 'cat', 'desc', 'amt', 'rcpt'].map((f) => `l${l.key}-${f}`))];
+const invalidIds = () => allIds().filter((id) => errors[id]);
+function drawSummary() {
+  const ids = submitted ? invalidIds() : [];
+  const html = ids.length < 3 ? '' : `<div class="mt-3 max-w-5xl rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800"><p class="flex items-center gap-2 font-medium">${icon('alert')}${ids.length} fields need attention</p><ul class="mt-1 list-disc pl-10">${ids.map((id) => `<li><a href="#${id}" class="inline-flex min-h-6 items-center underline">${lineFor(id) ? '' : $(id).labels[0].firstChild.data.trim() + ': '}${esc(errors[id])}</a></li>`).join('')}</ul></div>`;
+  if ($('summary').drawn !== html) $('summary').innerHTML = $('summary').drawn = html;
+}
+
+/* Hints that never block sending */
+function hint(l, i) {
+  const s = $('start').value, e = $('end').value, n = amountOf(l.amt), out = [];
+  if (l.date && s && e && s <= e && (l.date < s || l.date > e)) out.push('dated outside the trip. Explain why in the note to your approver.');
+  const same = lines.findIndex((o) => o !== l && l.date && n > 0 && o.date === l.date && amountOf(o.amt) === n && o.cat === l.cat);
+  if (same > -1 && same < i) out.push(`same date, category and amount as expense ${same + 1}. Check it is not a duplicate.`);
+  return out.length ? `Expense ${i + 1}: ${out.join(' Also ')}` : '';
+}
+function drawDerived() {
+  lines.forEach((l, i) => {
+    const el = $(`l${l.key}-hint`);
+    if (!el) return;
+    el.textContent = hint(l, i);
+    el.closest('tr').hidden = ![...el.closest('tr').querySelectorAll('p')].some((p) => p.textContent);
+  });
+  $('total').textContent = money(total());
+  $('bar-total').textContent = `${plural(lines.filter((l) => !isBlank(l)).length, 'expense')} · ${money(total())}`;
+}
+
+/* Expense rows: redrawn only when rows or receipts change; focus returns to the same control. */
+const box = 'h-8 w-full rounded border border-slate-300 bg-white px-2';
+function drawLines() {
+  const focused = document.activeElement?.id;
+  $('lines').innerHTML = lines.map((l, i) => {
+    const p = `l${l.key}`, n = i + 1;
+    const attrs = (f, label) => `id="${p}-${f}" data-key="${l.key}" data-f="${f}" aria-label="${label}, expense ${n}" aria-describedby="${p}-${f}-error" aria-invalid="${!!errors[`${p}-${f}`]}"`;
+    const files = l.files.length;
+    const label = files > 1 ? `${files} files` : files ? l.files[0].name : 'Attach';
+    const msgs = ['date', 'cat', 'desc', 'amt', 'rcpt'].map((f) => `<p id="${p}-${f}-error" class="text-red-700">${esc(errors[`${p}-${f}`] || '')}</p>`).join('');
+    return `<tr class="line h-10 border-t border-slate-200 first:border-t-0">
+      <td data-label="Date" class="px-2 py-1"><input type="date" ${attrs('date', 'Date')} min="2020-01-01" max="${today()}" value="${esc(l.date)}" class="${box}"></td>
+      <td data-label="Category" class="px-2 py-1"><select ${attrs('cat', 'Category')} class="${box}"><option value="">Choose</option>${CATEGORIES.map((c) => `<option ${c === l.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
+      <td data-label="Description" class="px-2 py-1"><input ${attrs('desc', 'Description')} maxlength="100" autocomplete="off" placeholder="Taxi to airport" value="${esc(l.desc)}" class="${box}"></td>
+      <td data-label="Amount (₫)" class="px-2 py-1"><input ${attrs('amt', 'Amount in dong')} inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(l.amt)}" class="${box} text-right tabular-nums"></td>
+      <td data-label="Receipts" class="px-2 py-1"><button type="button" id="${p}-rcpt" data-rcpt="${l.key}" data-invalid="${!!errors[`${p}-rcpt`]}" aria-describedby="${p}-rcpt-error" aria-label="${files ? `Receipts for expense ${n}: ${esc(label)}` : `Attach receipt to expense ${n}`}" title="${esc(files ? l.files.map((f) => f.name).join(', ') : 'Attach receipt')}" class="inline-flex h-8 w-full items-center gap-1.5 rounded border border-slate-300 px-2 hover:bg-slate-50">${icon('clip')}<span class="truncate">${esc(label)}</span></button></td>
+      <td class="py-1 pr-2 text-right"><button type="button" id="${p}-del" data-del="${l.key}" aria-label="Remove expense ${n}" title="Remove expense ${n}" class="inline-flex size-8 items-center justify-center rounded hover:bg-slate-100">${icon('x')}</button></td>
+    </tr>
+    <tr hidden><td colspan="6" class="px-2 pb-2">${msgs}<p id="${p}-hint" class="text-amber-800"></p></td></tr>`;
+  }).join('') || `<tr><td colspan="6" class="px-6 py-10 text-center"><svg class="mx-auto mb-3 size-10 text-slate-500" aria-hidden="true"><use href="#i-receipt"/></svg><p class="font-medium">No expenses yet</p><p class="mt-1 text-slate-600">Add each payment from your trip and attach its receipt.</p><button type="button" id="add-first" class="mt-3 h-8 rounded border border-slate-300 px-3 hover:bg-slate-50">Add the first expense</button></td></tr>`;
+  $('add').hidden = !lines.length;
+  if (lines.length) $('lines-error').textContent = '';
+  drawDerived();
+  drawSummary();
+  if (focused && $(focused)) $(focused).focus();
+}
+function addLine() {
+  const l = newLine();
+  lines.push(l);
+  setDirty(true);
+  drawLines();
+  $(`l${l.key}-date`).focus();
+}
+function removeLine(key) {
+  const at = lines.findIndex((l) => l.key === key), [gone] = lines.splice(at, 1);
+  Object.keys(errors).filter((k) => k.startsWith(`l${key}-`)).forEach((k) => delete errors[k]);
+  const blank = lines.length ? null : newLine();
+  if (blank) lines.push(blank);
+  setDirty(true);
+  refreshLineErrors();
+  drawLines();
+  $(`l${lines[Math.min(at, lines.length - 1)].key}-date`).focus();
+  if (!isBlank(gone)) toast(`Expense ${at + 1} removed.`, () => {
+    if (blank && isBlank(blank)) lines = lines.filter((l) => l !== blank);
+    lines.splice(at, 0, gone);
+    refreshLineErrors();
+    drawLines();
+    $(`l${gone.key}-date`).focus();
+    closeToast();
+  });
+}
+/* Row numbers inside messages change when rows move. */
+function refreshLineErrors() { Object.keys(errors).forEach((id) => { if (lineFor(id) && errors[id]) errors[id] = problem(id); }); }
+
+/* Toast */
+let timer;
+function toast(text, undo) {
+  $('toast').innerHTML = `<div class="flex items-center gap-3 rounded-md border border-slate-200 bg-white py-2 pl-4 pr-2 shadow-md"><span>${esc(text)}</span>${undo ? '<button type="button" id="undo" class="h-6 font-medium text-blue-700 underline">Undo</button>' : ''}<button type="button" id="toast-x" aria-label="Close message" title="Close message" class="inline-flex size-6 items-center justify-center rounded hover:bg-slate-100">${icon('x')}</button></div>`;
+  if (undo) $('undo').onclick = undo;
+  $('toast-x').onclick = closeToast;
+  let left = undo ? 100 : 50;
+  clearInterval(timer);
+  timer = setInterval(() => { if (!$('toast').matches(':hover, :focus-within') && !--left) closeToast(); }, 100);
+}
+function closeToast() {
+  clearInterval(timer);
+  const had = $('toast').contains(document.activeElement);
+  $('toast').innerHTML = '';
+  if (had) $('title').focus();
+}
+
+/* Confirmation dialog */
+let onYes;
+function ask({ title, text, no, yes, danger, action }) {
+  $('confirm-title').textContent = title;
+  $('confirm-text').textContent = text;
+  $('confirm-no').textContent = no;
+  $('confirm-yes').textContent = yes;
+  $('confirm-yes').className = `h-10 rounded px-3 font-medium text-white sm:h-8 ${danger ? 'bg-red-700 hover:bg-red-800' : 'bg-blue-700 hover:bg-blue-800'}`;
+  onYes = action;
+  $('confirm').showModal();
+  $('confirm-no').focus();
+}
+$('confirm-no').onclick = () => $('confirm').close();
+$('confirm-yes').onclick = () => { $('confirm').close(); onYes(); };
+
+/* Receipts */
+let target = null, viewing = null;
+const current = () => lines.find((l) => l.key === viewing);
+function pick(key) { target = key; $('picker').value = ''; $('picker').click(); }
+$('picker').addEventListener('change', () => {
+  const line = lines.find((l) => l.key === target);
+  if (!line) return;
+  const rejected = [];
+  let added = 0;
+  for (const f of $('picker').files) {
+    const used = lines.findIndex((l) => l.files.some((x) => x.name === f.name && x.size === f.size));
+    if (!/\.(jpe?g|png|pdf)$/i.test(f.name)) rejected.push(`${f.name} is not a JPG, PNG or PDF`);
+    else if (f.size > MAX_BYTES) rejected.push(`${f.name} is over 10 MB`);
+    else if (!f.size) rejected.push(`${f.name} is empty`);
+    else if (used > -1) rejected.push(`${f.name} is already attached to expense ${used + 1}`);
+    else { line.files.push({ name: f.name, size: f.size, url: URL.createObjectURL(f) }); added++; }
+  }
+  if (added) { setDirty(true); errors[`l${line.key}-rcpt`] = ''; }
+  const message = rejected.length ? `Not attached: ${rejected.join('; ')}.` : '';
+  $('file-error').textContent = message;
+  drawLines();
+  if ($('files').open) showList(message); else $(`l${line.key}-rcpt`)?.focus();
+  if (added) toast(`${plural(added, 'receipt')} attached to expense ${lines.indexOf(line) + 1}`);
+});
+const fileRow = (f, i, removable) => `<li class="flex items-center gap-3 py-2"><span class="min-w-0 flex-1 truncate" title="${esc(f.name)}">${esc(f.name)}</span><span class="shrink-0 text-slate-600">${kind(f.name)} · ${sizeText(f.size)}</span>${f.url ? `<button type="button" data-view="${i}" class="h-8 shrink-0 text-blue-700 underline">Preview</button><a href="${f.url}" download="${esc(f.name)}" class="inline-flex h-8 shrink-0 items-center text-blue-700 underline">Download</a>` : ''}${removable ? `<button type="button" data-drop="${i}" aria-label="Remove ${esc(f.name)}" title="Remove ${esc(f.name)}" class="inline-flex size-8 shrink-0 items-center justify-center rounded hover:bg-slate-100">${icon('x')}</button>` : ''}</li>`;
+const plain = 'h-10 rounded border border-slate-300 px-3 hover:bg-slate-50 sm:h-8';
+let dialogFiles = [], canEdit = true, dialogName = '';
+function showList(message = '') {
+  if (canEdit) dialogFiles = current().files;
+  $('files-title').textContent = dialogName;
+  $('files-body').innerHTML = `<p role="alert" class="text-red-700">${esc(message)}</p>${dialogFiles.length ? `<ul class="divide-y divide-slate-200">${dialogFiles.map((f, i) => fileRow(f, i, canEdit)).join('')}</ul>` : '<p class="py-4 text-slate-600">No receipts attached. Add a JPG, PNG or PDF, up to 10 MB each.</p>'}`;
+  $('files-actions').innerHTML = `${canEdit ? `<button type="button" id="more" class="${plain}">Add files</button>` : ''}<button type="button" id="files-close" class="${plain}">Close</button>`;
+  if ($('files').open) $('files-title').focus();
+}
+function showPreview(i) {
+  const f = dialogFiles[i];
+  $('files-title').textContent = f.name;
+  $('files-body').innerHTML = kind(f.name) === 'PDF' ? `<iframe src="${f.url}" title="${esc(f.name)}" class="h-[60vh] w-full border border-slate-200"></iframe>` : `<img src="${f.url}" alt="Receipt ${esc(f.name)}" class="mx-auto max-h-[60vh] border border-slate-200">`;
+  $('files-actions').innerHTML = `<button type="button" id="back" class="${plain}">Back to files</button><button type="button" id="files-close" class="${plain}">Close</button>`;
+  $('back').focus();
+}
+function openFiles(name, list, edit, key) {
+  dialogName = name; dialogFiles = list; canEdit = edit; viewing = key;
+  showList();
+  $('files').showModal();
+  $('files-title').focus();
+}
+$('files').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'files-close') $('files').close();
+  if (b.id === 'back') showList();
+  if (b.id === 'more') pick(viewing);
+  if (b.dataset.view) showPreview(+b.dataset.view);
+  if (b.dataset.drop) {
+    const line = current();
+    line.files.splice(+b.dataset.drop, 1);
+    setDirty(true);
+    drawLines();
+    if (submitted) check(`l${line.key}-rcpt`);
+    showList();
+  }
+});
+$('files').addEventListener('close', () => { if (canEdit) $(`l${viewing}-rcpt`)?.focus(); });
+
+/* Form events */
+function setDirty(on) {
+  dirty = on;
+  $('dirty').innerHTML = on ? '<span class="mr-1.5 inline-block size-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>Unsaved changes' : '';
+}
+$('add').onclick = addLine;
+$('form').addEventListener('click', (e) => {
+  if (e.target.closest('#add-first')) addLine();
+  const r = e.target.closest('[data-rcpt]'), d = e.target.closest('[data-del]');
+  if (d) removeLine(+d.dataset.del);
+  if (r) {
+    const key = +r.dataset.rcpt, i = lines.findIndex((l) => l.key === key);
+    if (lines[i].files.length) openFiles(`Receipts for expense ${i + 1}`, lines[i].files, true, key); else pick(key);
+  }
+});
+function onEdit({ target: el }) {
+  setDirty(true);
+  if (el.dataset.f) lines.find((l) => l.key === +el.dataset.key)[el.dataset.f] = el.value;
+  if (errors[el.id]) check(el.id);
+  if (el.dataset.f === 'amt' && errors[`l${el.dataset.key}-rcpt`]) check(`l${el.dataset.key}-rcpt`);
+  drawDerived();
+}
+$('form').addEventListener('input', onEdit);
+$('form').addEventListener('change', onEdit);
+/* Check on blur. After a mouse press, wait for the click so a new message cannot move its button. */
+let pressed = false, waiting = [];
+function blurred(id) {
+  const at = lineFor(id);
+  if (at) {
+    if (at.field === 'rcpt' || at.field === 'del') return;
+    const n = amountOf(at.line.amt);
+    if (at.field === 'amt' && n > 0) { at.line.amt = num(n); $(id).value = at.line.amt; }
+  } else if (!['purpose', 'destination', 'start', 'end'].includes(id)) return;
+  check(id);
+}
+$('form').addEventListener('focusout', (e) => { if (pressed) waiting.push(e.target.id); else if (document.hasFocus()) blurred(e.target.id); });
+addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const type of ['pointerup', 'pointercancel', 'keydown']) addEventListener(type, () => setTimeout(() => { pressed = false; waiting.splice(0).forEach(blurred); }), true);
+/* Enter in an expense row moves down a row, adding one at the end; it never sends. */
+$('lines').addEventListener('keydown', (e) => {
+  const el = e.target;
+  if (e.key !== 'Enter' || !el.dataset.f) return;
+  e.preventDefault();
+  const i = lines.findIndex((l) => l.key === +el.dataset.key);
+  if (i === lines.length - 1) addLine();
+  $(`l${lines[i + 1].key}-${el.dataset.f}`).focus();
+});
+$('summary').addEventListener('click', (e) => { const a = e.target.closest('a'); if (a) { e.preventDefault(); $(a.hash.slice(1)).focus(); } });
+
+/* Sending */
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (sending) return;
+  submitted = true;
+  if (lines.length > 1) lines = lines.filter((l) => !isBlank(l));
+  errors = {};
+  drawLines();
+  allIds().forEach(check);
+  $('lines-error').textContent = lines.length ? '' : 'Add at least one expense';
+  const bad = invalidIds();
+  if (bad.length) return $(bad[0]).focus();
+  if (!lines.length) return $('add-first').focus();
+  ask({
+    title: `Submit ${plural(lines.length, 'expense')}, ${money(total())}?`,
+    text: `The claim goes to ${EMPLOYEE.approver} for approval. You cannot edit it after sending.`,
+    no: 'Keep editing', yes: 'Submit claim', action: send,
+  });
+});
+function setSending(on) {
+  sending = on;
+  $('send').setAttribute('aria-disabled', on);
+  $('send').innerHTML = (on ? icon('loader', 'animate-spin motion-reduce:animate-none') : '') + 'Submit claim';
+  $('fields').inert = on;
+  $('cancel').hidden = on;
+}
+function send() {
+  setSending(true);
+  $('banner').hidden = true;
+  $('send').focus();
+  setTimeout(() => {
+    setSending(false);
+    if (failOnce) {
+      failOnce = false;
+      $('banner').innerHTML = `<p class="flex items-center gap-2 font-medium">${icon('alert')}The claim was not sent.</p><p class="mt-1 pl-6">The server did not respond. Everything you entered is still here. Check your connection, then select Submit claim again.</p>`;
+      $('banner').hidden = false;
+      $('banner').scrollIntoView({ block: 'center' });
+      return;
+    }
+    const claim = {
+      ref: 'EXP-2026-0418', at: new Date().toISOString(), total: total(),
+      purpose: $('purpose').value.trim(), destination: $('destination').value.trim(), start: $('start').value, end: $('end').value, note: $('note').value.trim(),
+      lines: lines.map((l) => ({ date: l.date, cat: l.cat, desc: l.desc.trim(), amt: amountOf(l.amt), files: l.files })),
+    };
+    try {
+      sessionStorage.setItem(STORE + claim.ref, JSON.stringify({ ...claim, lines: claim.lines.map((l) => ({ ...l, files: l.files.map(({ name, size }) => ({ name, size })) })) }));
+      history.replaceState(null, '', '?claim=' + claim.ref);
+    } catch {}
+    setDirty(false);
+    closeToast();
+    showDone(claim);
+    toast(`Claim ${claim.ref} submitted`);
+  }, 900);
+}
+function showDone(c) {
+  $('form').hidden = $('loading').hidden = true;
+  $('done').hidden = false;
+  $('title').textContent = `Expense claim ${c.ref}`;
+  $('crumb').textContent = c.ref;
+  document.title = `${c.ref} · HR and finance`;
+  const when = new Intl.DateTimeFormat('en-GB', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(c.at)).replace(',', '');
+  const row = (k, v) => `<dt class="text-slate-600">${k}</dt><dd>${esc(v)}</dd>`;
+  $('done').innerHTML = `
+    <div class="rounded-md border border-slate-200 p-4">
+      <p class="flex flex-wrap items-center gap-2 font-medium">${icon('check', 'text-green-700')}Claim submitted <span class="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-800">Pending approval</span></p>
+      <p class="mt-2">Waiting for ${esc(EMPLOYEE.approver)} (${esc(EMPLOYEE.approverRole)}). Finance pays approved claims to ${esc(EMPLOYEE.bank)}.</p>
+      <p class="mt-1 text-xs text-slate-600">Submitted by ${esc(EMPLOYEE.name)} on ${when}</p>
+    </div>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">${row('Purpose', c.purpose)}${row('Destination', c.destination)}${row('Trip dates', `${day(c.start)} – ${day(c.end)}`)}${c.note ? row('Note', c.note) : ''}</dl>
+    <div class="overflow-x-auto rounded-md border border-slate-200" tabindex="0" role="region" aria-label="Submitted expenses">
+      <table class="w-full whitespace-nowrap"><caption class="sr-only">Submitted expenses</caption>
+        <thead class="bg-slate-50 text-slate-700"><tr class="h-10">${['Date', 'Category', 'Description'].map((h) => `<th scope="col" class="px-3 text-left font-medium">${h}</th>`).join('')}<th scope="col" class="px-3 text-right font-medium">Amount (₫)</th><th scope="col" class="px-3 text-left font-medium">Receipts</th></tr></thead>
+        <tbody>${c.lines.map((l, i) => `<tr class="h-10 border-t border-slate-200"><td class="px-3 tabular-nums">${day(l.date)}</td><td class="px-3">${esc(l.cat)}</td><td class="px-3">${esc(l.desc)}</td><td class="px-3 text-right tabular-nums">${num(l.amt)}</td><td class="px-3">${l.files.length ? `<button type="button" data-open="${i}" class="h-8 text-blue-700 underline">${plural(l.files.length, 'file')}<span class="sr-only"> for expense ${i + 1}</span></button>` : '—'}</td></tr>`).join('')}</tbody>
+        <tfoot><tr class="h-10 border-t border-slate-300 font-semibold"><th scope="row" colspan="3" class="px-3 text-left">Total</th><td class="px-3 text-right tabular-nums">${num(c.total)}</td><td></td></tr></tfoot>
+      </table>
+    </div>
+    <a href="${location.pathname}" class="inline-flex h-10 items-center rounded border border-slate-300 px-3 hover:bg-slate-50 sm:h-8">Start another claim</a>`;
+  $('done').onclick = (e) => {
+    const b = e.target.closest('[data-open]');
+    if (b) openFiles(`Receipts for expense ${+b.dataset.open + 1}`, c.lines[+b.dataset.open].files, false, null);
+  };
+  $('title').focus();
+  scrollTo(0, 0);
+}
+
+/* Leaving */
+function leave(go) {
+  if (!dirty) return go();
+  ask({ title: 'Discard this claim?', text: `${plural(lines.filter((l) => !isBlank(l)).length, 'expense')} totalling ${money(total())} and the attached receipts will be lost.`, no: 'Keep editing', yes: 'Discard claim', danger: true, action: () => { setDirty(false); go(); } });
+}
+$('cancel').onclick = () => leave(() => history.length > 1 ? history.back() : location.assign(location.pathname));
+document.querySelectorAll('[data-leave]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); if ($('sidebar').matches(':popover-open')) $('sidebar').hidePopover(); leave(() => location.assign(location.pathname)); }));
+addEventListener('beforeunload', (e) => { if (dirty || sending) { e.preventDefault(); e.returnValue = ''; } });
+$('retry').onclick = () => location.assign(location.pathname);
+
+/* Mock data */
+function mockReceipt(name, shop, date, amount) {
+  const c = document.createElement('canvas');
+  c.width = 360; c.height = 480;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 360, 480);
+  x.fillStyle = '#0f172a'; x.font = '600 18px sans-serif'; x.fillText(shop, 24, 48);
+  x.font = '14px sans-serif'; x.fillText('Date: ' + day(date), 24, 84); x.fillText('Total: ' + money(amount), 24, 112); x.fillText('Thank you', 24, 164);
+  const url = c.toDataURL('image/png');
+  return { name, url, size: Math.round(url.length * 0.75) };
+}
+function load() {
+  $('who').innerHTML = [['Employee', `${EMPLOYEE.name} (${EMPLOYEE.code})`], ['Department', EMPLOYEE.dept], ['Approver', `${EMPLOYEE.approver}, ${EMPLOYEE.approverRole}`], ['Paid to', EMPLOYEE.bank]].map(([k, v]) => `<dt class="text-slate-600">${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('rules').textContent = `Amounts in Vietnamese dong (₫). A receipt is required for each expense above ${money(RECEIPT_OVER)}. JPG, PNG or PDF, up to 10 MB each.`;
+  if (forced !== 'empty') {
+    $('purpose').value = 'Onboarding workshop for Công ty Minh Phát';
+    $('destination').value = 'Đà Nẵng';
+    $('start').value = '2026-12-14';
+    $('end').value = '2026-12-17';
+    const add = (date, cat, desc, amt, file, shop) => lines.push(newLine({ date, cat, desc, amt: num(amt), files: file ? [mockReceipt(file, shop, date, amt)] : [] }));
+    add('2026-12-14', 'Flights', 'Return flight SGN – DAD', 2850000, 'flight-invoice.png', 'Vietnam Airlines');
+    add('2026-12-14', 'Ground transport', 'Taxi from Da Nang airport', 145000);
+    add('2026-12-17', 'Accommodation', 'Hotel, 3 nights', 3300000, 'hotel-invoice.png', 'Riverside Hotel');
+    add('2026-12-15', 'Meals', 'Dinner during workshop', 420000);
+  }
+  $('loading').hidden = true;
+  $('form').hidden = false;
+  drawLines();
+}
+
+$('loading').innerHTML = Array.from({ length: 8 }, (_, i) => `<div class="h-8 animate-pulse rounded bg-slate-200 motion-reduce:animate-none ${i % 3 === 0 ? 'w-56' : 'w-full'}" aria-hidden="true"></div>`).join('');
+const ref = params.get('claim');
+if (ref) {
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(STORE + ref)); } catch {}
+  if (saved) showDone(saved);
+  else {
+    $('title').textContent = `Claim ${ref} does not exist`;
+    $('crumb').textContent = ref;
+    $('loading').hidden = true;
+    $('done').hidden = false;
+    $('done').innerHTML = `<svg class="size-10 text-slate-500" aria-hidden="true"><use href="#i-receipt"/></svg><p>It may have been removed, or the link is wrong.</p><a href="${location.pathname}" class="inline-block text-blue-700 underline">Back to expense claims</a>`;
+  }
+} else if (forced === 'error') { $('loading').hidden = true; $('load-error').hidden = false; }
+else if (forced !== 'loading') setTimeout(load, 500);
+</script>
+</body>
+</html>

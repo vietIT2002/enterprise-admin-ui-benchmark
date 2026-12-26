@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoices · ERP</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  main:focus { outline: none; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  th svg { opacity: 0; }
+  th:hover svg, th:focus-within svg { opacity: .5; }
+  th[aria-sort] svg { opacity: 1; }
+  #print-area { display: none; }
+  @media print {
+    aside, nav, input, select, [data-no-print] { display: none !important; }
+    thead button { display: contents !important; }
+    thead svg { display: none; }
+    main { padding: 0 !important; }
+    /* "Print" in the bulk bar prints only the selected invoices. */
+    body.printing-selection #page-content { display: none !important; }
+    body.printing-selection #print-area { display: block; }
+  }
+</style>
+</head>
+<body class="bg-white text-sm text-slate-900 antialiased">
+<!-- Icons: Lucide (https://lucide.dev), ISC License -->
+<svg hidden fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.05 2.05 1.099-.028a1 1 0 0 1 1.008.815l2.69 14.347A1 1 0 0 0 7.83 18H18"/><path d="M4.563 5h16.435a1 1 0 0 1 .981 1.204l-1.026 6.226A2 2 0 0 1 18.962 14H6.25"/><circle cx="18" cy="20" r="2"/><circle cx="8" cy="20" r="2"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></symbol>
+  <symbol id="i-invoice" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+  <symbol id="i-search-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol>
+</svg>
+
+<div id="page-content" class="min-h-screen md:flex">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to main content</a>
+  <div class="flex h-12 items-center gap-2 border-b border-slate-200 px-2 md:hidden" data-no-print>
+    <button type="button" popovertarget="sidebar" aria-label="Main menu" title="Main menu" class="inline-flex size-8 items-center justify-center rounded hover:bg-slate-100"><svg class="size-4" aria-hidden="true"><use href="#i-menu"/></svg></button>
+    <span class="font-semibold">ERP</span>
+  </div>
+  <aside id="sidebar" popover class="m-0 w-56 shrink-0 border-r border-slate-200 bg-slate-50 p-0 text-slate-900 max-md:top-12 max-md:h-[calc(100%-3rem)] md:static md:block md:h-auto">
+    <div class="hidden h-12 items-center px-4 font-semibold md:flex">ERP</div>
+    <nav aria-label="Main" class="px-2 pb-4">
+      <p class="px-2 pb-1 pt-3 text-xs font-medium text-slate-600">Sales</p>
+      <a href="#" class="flex h-8 items-center gap-2 rounded px-2 text-slate-700 hover:bg-slate-100"><svg class="size-4" aria-hidden="true"><use href="#i-cart"/></svg>Orders</a>
+      <a href="#" class="flex h-8 items-center gap-2 rounded px-2 text-slate-700 hover:bg-slate-100"><svg class="size-4" aria-hidden="true"><use href="#i-users"/></svg>Customers</a>
+      <a href="#" aria-current="page" class="flex h-8 items-center gap-2 rounded bg-slate-200 px-2 font-medium"><svg class="size-4" aria-hidden="true"><use href="#i-invoice"/></svg>Invoices</a>
+    </nav>
+  </aside>
+
+  <main id="main" tabindex="-1" class="min-w-0 flex-1 px-4 py-4 md:px-6">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h1 id="heading" tabindex="-1" class="text-xl font-semibold">Invoices</h1>
+      <div class="flex flex-wrap items-center gap-2" data-no-print>
+        <button type="button" id="btn-export" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"><svg class="size-4" aria-hidden="true"><use href="#i-download"/></svg><span id="export-label" class="tnum">Export CSV</span></button>
+        <a id="btn-create" href="#new-invoice" class="inline-flex h-8 items-center gap-1.5 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800"><svg class="size-4" aria-hidden="true"><use href="#i-plus"/></svg>Create invoice</a>
+      </div>
+    </header>
+
+    <div class="mt-3 flex flex-wrap gap-1 border-b border-slate-200" role="group" aria-label="Status" id="tabs" data-no-print></div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2" data-no-print>
+      <div class="relative max-w-full"><svg class="pointer-events-none absolute left-2 top-2 size-4 text-slate-500" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="q" aria-label="Search invoices by invoice number, order number or customer" placeholder="Search invoice, order, customer" class="h-8 w-72 max-w-full rounded border border-slate-300 pl-8 pr-2"></div>
+      <label class="sr-only" for="f-customer">Customer</label>
+      <select id="f-customer" class="h-8 max-w-full rounded border border-slate-300 bg-white px-2"><option value="">All customers</option></select>
+      <label class="flex items-center gap-1 text-slate-700">Due from <input type="date" id="f-from" class="h-8 rounded border border-slate-300 px-2 text-slate-900"></label>
+      <label class="flex items-center gap-1 text-slate-700">to <input type="date" id="f-to" aria-label="Due to" class="h-8 rounded border border-slate-300 px-2 text-slate-900"></label>
+    </div>
+    <div id="chips" class="mt-2 flex min-w-0 flex-wrap items-center gap-1" data-no-print></div>
+    <p id="print-view" class="hidden print:block"></p>
+    <p id="live" role="status" class="sr-only"></p>
+
+    <!-- The bulk bar replaces the summary line at the same height, so selecting does not move the rows. -->
+    <div class="mt-2 flex min-h-10 items-center">
+      <p id="count-line" class="tnum text-slate-600" data-result-count></p>
+      <div id="bulk" hidden class="flex min-h-10 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-blue-200 bg-blue-50 px-3 py-1" role="region" aria-label="Bulk actions" data-no-print>
+        <span id="bulk-count" class="tnum font-medium"></span>
+        <button type="button" id="bulk-all" class="tnum h-6 text-blue-700 underline"></button>
+        <button type="button" id="bulk-export" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"><svg class="size-4" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</button>
+        <button type="button" id="bulk-print" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"><svg class="size-4" aria-hidden="true"><use href="#i-printer"/></svg>Print list</button>
+        <button type="button" id="bulk-clear" class="ml-auto h-6 text-blue-700 underline">Clear selection</button>
+      </div>
+    </div>
+
+    <section data-region="invoices" class="mt-1" aria-label="Invoices">
+      <div data-state="ready" hidden tabindex="0" role="region" aria-label="Invoices table" class="relative overflow-x-auto rounded-md border border-slate-200">
+        <table class="w-full border-collapse whitespace-nowrap">
+          <caption class="sr-only">Invoices</caption>
+          <thead class="text-slate-700"><tr id="head" class="h-10 border-b border-slate-200 bg-slate-50"></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div data-state="empty" hidden class="rounded-md border border-dashed border-slate-300 px-6 py-10 text-center">
+        <svg class="mx-auto mb-3 block size-10 text-slate-400" aria-hidden="true"><use id="empty-icon" href="#i-search-x"/></svg>
+        <p class="font-medium" id="empty-title"></p>
+        <p class="mt-1 text-slate-600" id="empty-text"></p>
+        <button type="button" id="empty-action" class="mt-3 h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"></button>
+      </div>
+      <div data-state="loading" aria-busy="true" aria-label="Loading invoices" class="rounded-md border border-slate-200">
+        <div class="h-10 border-b border-slate-200 bg-slate-50"></div>
+        <div id="skeleton"></div>
+      </div>
+      <div data-state="error" hidden role="alert" class="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+        <p class="flex items-center gap-2 font-medium"><svg class="size-4" aria-hidden="true"><use href="#i-alert"/></svg>Invoices could not be loaded.</p>
+        <p class="mt-1 pl-6">Check your connection, then try again.</p>
+        <button type="button" id="retry" class="ml-6 mt-2 h-8 rounded border border-red-300 bg-white px-3 hover:bg-red-100">Retry</button>
+      </div>
+
+      <div id="pager" hidden class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-slate-700" data-no-print>
+        <span id="page-range" class="tnum mr-auto"></span>
+        <label for="page-size">Rows per page</label>
+        <select id="page-size" class="h-8 rounded border border-slate-300 bg-white px-2"><option>25</option><option>50</option><option>100</option></select>
+        <span id="page-number" class="tnum"></span>
+        <button type="button" id="prev" aria-label="Previous page" title="Previous page" class="inline-flex size-8 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-50 aria-disabled:cursor-default aria-disabled:text-slate-400"><svg class="size-4" aria-hidden="true"><use href="#i-left"/></svg></button>
+        <button type="button" id="next" aria-label="Next page" title="Next page" class="inline-flex size-8 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-50 aria-disabled:cursor-default aria-disabled:text-slate-400"><svg class="size-4" aria-hidden="true"><use href="#i-right"/></svg></button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="print-area"></div>
+<div id="toast" role="status" class="fixed right-4 top-16 z-50 max-w-[calc(100%-2rem)]" data-no-print></div>
+
+<script src="invoices.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const count = new Intl.NumberFormat('en-US');
+  const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' });
+  const fmtDate = (iso) => dateFmt.format(new Date(iso + 'T00:00:00Z'));
+  const nInvoices = (n) => `${count.format(n)} ${n === 1 ? 'invoice' : 'invoices'}`;
+  const now = new Date();
+  const TODAY = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const params = new URLSearchParams(location.search);
+  const forced = params.get('state'); // ?state=empty|loading|error
+  const data = forced === 'empty' ? [] : (window.INVOICES || []);
+  const loadFailed = forced === 'error' || (!window.INVOICES && forced !== 'empty');
+
+  const STATUSES = ['Overdue', 'Open', 'Paid'];
+  const TONE = { Overdue: 'bg-red-50 text-red-800', Open: 'bg-blue-50 text-blue-800', Paid: 'bg-green-50 text-green-800' };
+  const RANK = { Overdue: 0, Open: 1, Paid: 2 };
+  const CUSTOMERS = [...new Set(data.map((i) => i.customer))].sort((a, b) => a.localeCompare(b));
+  const COLUMNS = [['id', 'Invoice'], ['order', 'Order'], ['customer', 'Customer'], ['issuedAt', 'Issued'], ['dueAt', 'Due'], [null, 'Time left'], [null, 'Status'], ['total', 'Total', true], ['balance', 'Balance due', true]];
+
+  function dueText(i) {
+    if (i.status === 'Paid') return '—';
+    const days = Math.round((Date.parse(i.dueAt + 'T00:00:00Z') - TODAY) / 864e5);
+    if (days === 0) return 'Due today';
+    const n = Math.abs(days), unit = n === 1 ? 'day' : 'days';
+    return days > 0 ? `in ${n} ${unit}` : `${n} ${unit} late`;
+  }
+
+  // The URL holds the whole view, so reload, Back and shared links restore it.
+  const DEFAULTS = { status: 'All', q: '', customer: '', from: '', to: '', sort: '', page: 1, size: 25 };
+  const FILTERS = { q: 'Search', customer: 'Customer', from: 'Due from', to: 'Due to' };
+  const ui = {};
+  let matches = [], selected = new Set(), allMatching = false, loading = true, timer;
+
+  function readUrl() {
+    const p = new URLSearchParams(location.search);
+    const get = (k) => p.get(k) || '';
+    ui.status = STATUSES.includes(get('status')) ? get('status') : 'All';
+    ui.q = get('q');
+    ui.customer = CUSTOMERS.includes(get('customer')) ? get('customer') : '';
+    for (const k of ['from', 'to']) ui[k] = /^\d{4}-\d{2}-\d{2}$/.test(get(k)) && !isNaN(Date.parse(get(k))) ? get(k) : '';
+    ui.sort = /^-?(id|order|customer|issuedAt|dueAt|total|balance)$/.test(get('sort')) ? get('sort') : '';
+    ui.page = Math.max(1, parseInt(get('page'), 10) || 1);
+    ui.size = [50, 100].includes(Number(get('size'))) ? Number(get('size')) : 25;
+    showControls();
+  }
+  function writeUrl(push) {
+    const p = new URLSearchParams(forced ? { state: forced } : {});
+    for (const k in DEFAULTS) if (ui[k] !== DEFAULTS[k]) p.set(k, ui[k]);
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (`${p}` ? `?${p}` : ''));
+  }
+  function showControls() {
+    $('q').value = ui.q;
+    $('f-customer').value = ui.customer;
+    $('f-from').value = ui.from;
+    $('f-to').value = ui.to;
+    $('page-size').value = ui.size;
+  }
+
+  function find(status) {
+    const q = ui.q.toLowerCase();
+    return data.filter((i) => (status === 'All' || i.status === status)
+      && (!ui.customer || i.customer === ui.customer)
+      && (!ui.from || i.dueAt >= ui.from)
+      && (!ui.to || i.dueAt <= ui.to)
+      && `${i.id} ${i.order} ${i.customer}`.toLowerCase().includes(q));
+  }
+  function sorted(list) {
+    // Default: what needs attention first. Overdue, then open (nearest due date first), then paid (latest first).
+    if (!ui.sort) return list.sort((a, b) => RANK[a.status] - RANK[b.status] || (a.status === 'Paid' ? b.dueAt.localeCompare(a.dueAt) : a.dueAt.localeCompare(b.dueAt)) || b.id.localeCompare(a.id));
+    const key = ui.sort.replace('-', ''), dir = ui.sort.startsWith('-') ? -1 : 1;
+    return list.sort((a, b) => dir * (typeof a[key] === 'number' ? a[key] - b[key] : String(a[key]).localeCompare(String(b[key]))) || b.id.localeCompare(a.id));
+  }
+
+  function show(state) {
+    document.querySelectorAll('[data-region="invoices"] > [data-state]').forEach((e) => (e.hidden = e.dataset.state !== state));
+  }
+  function say(text) { $('live').textContent = $('live').textContent === text ? text + '\u00a0' : text; }
+
+  function render(push) {
+    matches = sorted(find(ui.status));
+    ui.page = Math.min(ui.page, Math.ceil(matches.length / ui.size) || 1);
+    const held = loading || loadFailed;
+    if (!held) writeUrl(push);
+
+    for (const tab of $('tabs').children) {
+      tab.setAttribute('aria-pressed', tab.dataset.tab === ui.status);
+      tab.lastElementChild.textContent = held ? '' : count.format(find(tab.dataset.tab).length);
+    }
+    const chips = Object.keys(FILTERS).filter((k) => ui[k]);
+    $('chips').hidden = !chips.length;
+    $('chips').innerHTML = chips.map((k) => {
+      const text = `${FILTERS[k]}: ${k === 'from' || k === 'to' ? fmtDate(ui[k]) : ui[k]}`;
+      return `<span class="inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-slate-100 pl-2 text-slate-700"><span class="truncate">${esc(text)}</span><button type="button" data-remove="${k}" aria-label="Remove filter ${esc(text)}" title="Remove filter ${esc(text)}" class="inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-slate-200"><svg class="size-4" aria-hidden="true"><use href="#i-x"/></svg></button></span>`;
+    }).join('') + '<button type="button" data-clear class="h-6 px-2 text-blue-700 underline">Clear all</button>';
+
+    for (const button of document.querySelectorAll('[data-sort]')) {
+      const up = ui.sort === button.dataset.sort, down = ui.sort === '-' + button.dataset.sort;
+      if (up || down) button.parentElement.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+      else button.parentElement.removeAttribute('aria-sort');
+      button.querySelector('use').setAttribute('href', down ? '#i-down' : '#i-up');
+    }
+
+    show(loadFailed && forced !== 'loading' ? 'error' : loading ? 'loading' : matches.length ? 'ready' : 'empty');
+    $('count-line').hidden = held;
+    $('pager').hidden = held || !matches.length;
+    $('btn-export').hidden = held || !matches.length;
+    if (held) { $('bulk').hidden = true; return; }
+
+    const first = !data.length;
+    $('empty-icon').setAttribute('href', first ? '#i-invoice' : '#i-search-x');
+    $('empty-title').textContent = first ? 'No invoices yet' : ui.q ? `No invoices match "${ui.q}" with these filters` : 'No invoices match these filters';
+    $('empty-text').textContent = first ? 'Invoices you create for orders appear here.' : 'Try another status or search, or clear the filters.';
+    $('empty-action').textContent = first ? 'Create invoice' : 'Clear filters';
+
+    const start = (ui.page - 1) * ui.size, rows = matches.slice(start, start + ui.size);
+    const sum = (k) => money.format(matches.reduce((s, i) => s + Math.round(i[k] * 100), 0) / 100);
+    $('count-line').textContent = `${nInvoices(matches.length)} · ${sum('total')} total · ${sum('balance')} balance due`;
+    const range = matches.length ? `${count.format(start + 1)}–${count.format(start + rows.length)} of ${count.format(matches.length)}` : '';
+    $('page-range').textContent = range;
+    $('page-number').textContent = `Page ${ui.page} of ${Math.ceil(matches.length / ui.size) || 1}`;
+    $('prev').setAttribute('aria-disabled', ui.page === 1);
+    $('next').setAttribute('aria-disabled', start + rows.length >= matches.length);
+    $('print-view').textContent = [`Status: ${ui.status}`, ...chips.map((k) => `${FILTERS[k]}: ${ui[k]}`), range && `Rows ${range}`].filter(Boolean).join(' · ');
+
+    $('rows').innerHTML = rows.map((i) => `<tr class="h-10 border-b border-slate-200 bg-white last:border-0 hover:bg-slate-50">
+      <td class="px-2" data-no-print><label class="flex size-6 items-center justify-center"><input type="checkbox" class="size-4" data-select="${esc(i.id)}" aria-label="Select invoice ${esc(i.id)}"></label></td>
+      <td class="px-3"><a href="#${esc(i.id)}" class="text-blue-700 hover:underline">${esc(i.id)}</a></td>
+      <td class="px-3">${esc(i.order)}</td>
+      <td class="max-w-64 truncate px-3" title="${esc(i.customer)}">${esc(i.customer)}</td>
+      <td class="tnum px-3">${fmtDate(i.issuedAt)}</td>
+      <td class="tnum px-3">${fmtDate(i.dueAt)}</td>
+      <td class="tnum px-3 text-slate-600">${dueText(i)}</td>
+      <td class="px-3"><span class="inline-flex h-6 items-center rounded-full px-2 text-xs font-medium ${TONE[i.status] || 'bg-slate-100 text-slate-700'}">${esc(i.status)}</span></td>
+      <td class="tnum px-3 text-right">${money.format(i.total)}</td>
+      <td class="tnum px-3 text-right">${money.format(i.balance)}</td>
+    </tr>`).join('');
+    renderSelection();
+  }
+
+  const boxes = () => [...$('rows').querySelectorAll('[data-select]')];
+  const chosen = () => (allMatching ? matches : matches.filter((i) => selected.has(i.id)));
+  function renderSelection() {
+    const n = chosen().length;
+    boxes().forEach((c) => {
+      c.checked = allMatching || selected.has(c.dataset.select);
+      c.closest('tr').classList.toggle('bg-blue-50', c.checked);
+      c.closest('tr').classList.toggle('bg-white', !c.checked);
+    });
+    const ticked = boxes().filter((c) => c.checked).length;
+    $('select-page').checked = ticked > 0 && ticked === boxes().length;
+    $('select-page').indeterminate = ticked > 0 && ticked < boxes().length;
+    $('bulk').hidden = !n;
+    $('count-line').hidden = !!n;
+    $('bulk-count').textContent = allMatching ? `All ${count.format(n)} matching selected` : `${count.format(n)} selected · ${money.format(chosen().reduce((s, i) => s + i.balance, 0))} balance due`;
+    $('bulk-all').textContent = `Select all ${count.format(matches.length)} matching`;
+    $('bulk-all').hidden = allMatching || ticked < boxes().length || matches.length <= boxes().length;
+    // With a selection, export lives in the bulk bar only.
+    $('btn-export').hidden = !!n || !matches.length;
+    $('export-label').textContent = `Export ${nInvoices(matches.length)}`;
+  }
+  function select(ids, all = false) {
+    selected = new Set(ids);
+    allMatching = all;
+    renderSelection();
+    const n = chosen().length;
+    say(n ? `${nInvoices(n)} selected` : 'No invoices selected');
+  }
+
+  // Any change of filter, sort, page or page size clears the selection and, except for paging, returns to page 1.
+  function update(change, push) {
+    if (Object.keys(change).every((k) => ui[k] === change[k])) return;
+    Object.assign(ui, { page: 1 }, change);
+    selected.clear();
+    allMatching = false;
+    render(push);
+    say(matches.length ? ('page' in change ? `Invoices ${$('page-range').textContent}` : `${nInvoices(matches.length)} found`) : 'No invoices match');
+  }
+  function clearFilters() {
+    clearTimeout(timer);
+    $('q').focus();
+    update({ status: 'All', q: '', customer: '', from: '', to: '' });
+    showControls();
+  }
+
+  let toastTimer;
+  function toast(text) {
+    $('toast').innerHTML = `<div class="rounded-md border border-slate-200 bg-white px-4 py-2 shadow-md">${esc(text)}</div>`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ($('toast').innerHTML = ''), 5000);
+  }
+
+  function exportCsv(list) {
+    // A leading = + - @ in text would run as a formula in a spreadsheet.
+    const cell = (v) => {
+      const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : String(v);
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const lines = [['Invoice', 'Order', 'Customer', 'Issued', 'Due', 'Status', 'Total (USD)', 'Balance due (USD)'],
+      ...list.map((i) => [i.id, i.order, i.customer, i.issuedAt, i.dueAt, i.status, i.total.toFixed(2), i.balance.toFixed(2)])];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'invoices.csv' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`${nInvoices(list.length)} exported to invoices.csv`);
+  }
+
+  function printList(list) {
+    const th = (t, right) => `<th class="border-b border-slate-400 py-1 pr-3 ${right ? 'text-right' : 'text-left'}">${t}</th>`;
+    const td = (t, right) => `<td class="border-b border-slate-200 py-1 pr-3 ${right ? 'tnum text-right' : ''}">${t}</td>`;
+    const sum = (k) => money.format(list.reduce((s, i) => s + i[k], 0));
+    $('print-area').innerHTML = `<h1 class="mb-2 text-xl font-semibold">Invoices · ${nInvoices(list.length)}</h1><table class="w-full border-collapse"><thead><tr>${COLUMNS.filter((c) => c[1] !== 'Time left').map((c) => th(c[1], c[2])).join('')}</tr></thead><tbody>${list.map((i) => `<tr class="break-inside-avoid">${td(esc(i.id))}${td(esc(i.order))}${td(esc(i.customer))}${td(fmtDate(i.issuedAt))}${td(fmtDate(i.dueAt))}${td(esc(i.status))}${td(money.format(i.total), true)}${td(money.format(i.balance), true)}</tr>`).join('')}<tr class="font-semibold"><td colspan="6" class="py-1">Total</td>${td(sum('total'), true)}${td(sum('balance'), true)}</tr></tbody></table>`;
+    document.body.classList.add('printing-selection');
+    window.print();
+  }
+  addEventListener('afterprint', () => document.body.classList.remove('printing-selection'));
+
+  // Build the fixed parts.
+  $('head').innerHTML = `<th scope="col" class="w-10 px-2" data-no-print><label class="flex size-6 items-center justify-center"><input type="checkbox" id="select-page" class="size-4" aria-label="Select all invoices on this page"></label></th>` + COLUMNS.map(([key, label, right]) =>
+    `<th scope="col" class="px-3 font-medium ${right ? 'text-right' : 'text-left'}">${key ? `<button type="button" data-sort="${key}" class="inline-flex h-6 items-center gap-1 align-middle ${right ? 'flex-row-reverse text-right' : ''}"><span>${label}</span><svg class="size-4" aria-hidden="true"><use href="#i-up"/></svg></button>` : label}</th>`).join('');
+  $('tabs').innerHTML = ['All', ...STATUSES].map((s) => `<button type="button" data-tab="${s}" class="h-9 border-b-2 border-transparent px-3 text-slate-700 hover:text-slate-900 aria-pressed:border-blue-700 aria-pressed:font-medium aria-pressed:text-slate-900">${s} <span class="tnum text-slate-600"></span></button>`).join('');
+  $('f-customer').insertAdjacentHTML('beforeend', CUSTOMERS.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+  $('skeleton').innerHTML = Array.from({ length: 10 }, () => '<div class="flex h-10 items-center gap-4 border-b border-slate-200 px-3"><div class="h-3 w-24 rounded bg-slate-200"></div><div class="h-3 w-48 rounded bg-slate-200"></div><div class="ml-auto h-3 w-20 rounded bg-slate-200"></div></div>').join('');
+
+  // Events
+  $('tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) update({ status: t.dataset.tab }, true); });
+  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => update({ q: $('q').value.trim() }), 300); });
+  $('f-customer').addEventListener('change', (e) => update({ customer: e.target.value }));
+  for (const k of ['from', 'to']) $('f-' + k).addEventListener('change', (e) => update({ [k]: e.target.value }));
+  $('chips').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if ('clear' in b.dataset) return clearFilters();
+    clearTimeout(timer);
+    update({ [b.dataset.remove]: '' });
+    showControls();
+    ($('chips').querySelector('[data-remove]') || $('q')).focus();
+  });
+  $('head').addEventListener('click', (e) => {
+    const key = e.target.closest('[data-sort]')?.dataset.sort;
+    if (key) update({ sort: ui.sort === key ? '-' + key : ui.sort === '-' + key ? '' : key });
+  });
+  document.querySelector('table').addEventListener('change', (e) => {
+    if (e.target.id === 'select-page') boxes().forEach((c) => (c.checked = e.target.checked));
+    select(boxes().filter((c) => c.checked).map((c) => c.dataset.select));
+  });
+  $('bulk-all').addEventListener('click', () => { select([], true); $('bulk-clear').focus(); });
+  $('bulk-clear').addEventListener('click', () => { select([]); $('select-page').focus(); });
+  $('bulk-export').addEventListener('click', () => exportCsv(chosen()));
+  $('bulk-print').addEventListener('click', () => printList(chosen()));
+  $('btn-export').addEventListener('click', () => exportCsv(matches));
+  $('page-size').addEventListener('change', (e) => update({ size: Number(e.target.value) }));
+  for (const [id, step] of [['prev', -1], ['next', 1]]) $(id).addEventListener('click', () => { if ($(id).getAttribute('aria-disabled') !== 'true') update({ page: ui.page + step }, true); });
+  $('empty-action').addEventListener('click', () => (data.length ? clearFilters() : (location.hash = 'new-invoice')));
+  $('retry').addEventListener('click', () => { location.search = ''; });
+  addEventListener('popstate', () => {
+    const before = JSON.stringify(ui);
+    readUrl();
+    if (JSON.stringify(ui) !== before) { selected.clear(); allMatching = false; render(); }
+  });
+  $('sidebar').addEventListener('beforetoggle', (e) => { $('main').inert = e.newState === 'open'; });
+
+  readUrl();
+  render();
+  if (forced !== 'loading') setTimeout(() => { loading = false; render(); }, forced === 'error' ? 0 : 300);
+</script>
+</body>
+</html>

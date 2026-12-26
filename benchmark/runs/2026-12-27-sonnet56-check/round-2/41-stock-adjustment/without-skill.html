@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock count CC-2612-07 · Kestrel Supply Co.</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden]{display:none!important}
+  .row-grid{display:grid;gap:.5rem 1rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c-item,.c-status{grid-column:1/-1}
+  @media(min-width:1024px){
+    .row-grid{grid-template-columns:minmax(0,1fr) 5.5rem 10.5rem 7rem 10rem}
+    .c-item,.c-status{grid-column:auto}
+  }
+  @media print{
+    header,footer,.no-print,dialog{display:none!important}
+    body{background:#fff}
+    .line{break-inside:avoid}
+  }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-900 pb-40 lg:pb-28">
+
+<header class="bg-slate-900 text-white">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <p class="text-xs text-slate-400">Kestrel Supply Co. · Main warehouse</p>
+      <h1 class="text-lg font-semibold">Cycle count CC-2612-07</h1>
+    </div>
+    <div class="text-sm text-right">
+      <p class="font-medium">Tomasz Werel <span class="text-slate-400 font-normal">· Warehouse clerk</span></p>
+      <p class="text-slate-400">Approver: Marta Olsen · System quantities as of 27 Dec 2026, 07:00</p>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto px-4 py-4 space-y-3">
+  <div id="banner" hidden class="rounded-lg border border-emerald-300 bg-emerald-50 p-4"></div>
+
+  <section class="no-print bg-white rounded-lg border border-slate-200 p-3 space-y-3">
+    <div class="flex flex-wrap gap-2 items-center">
+      <input id="scan" type="search" autocomplete="off" placeholder="Scan or type SKU, bin or name, then Enter"
+        class="flex-1 min-w-[16rem] rounded-md border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
+      <label class="flex items-center gap-2 text-sm px-2" title="Hides the system quantity until you have entered your count">
+        <input id="blind" type="checkbox" class="h-4 w-4"> Blind count
+      </label>
+      <button id="csv" class="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">Export CSV</button>
+      <button id="print" class="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">Print</button>
+      <button id="reset" class="rounded-md px-3 py-2 text-sm text-slate-500 hover:bg-slate-100">Reset demo</button>
+    </div>
+    <div id="filters" class="flex flex-wrap gap-2 text-sm"></div>
+    <p class="text-xs text-slate-500">
+      Enter moves to the next thing to fill in. You can add up cartons in the count box, e.g. <kbd class="font-mono bg-slate-100 px-1">4x24+7</kbd>.
+      Leave it blank if you have not counted; type <kbd class="font-mono bg-slate-100 px-1">0</kbd> if the bin is empty.
+      A difference needs supervisor approval when it is $150 or more, or 10% or more and at least $25.
+    </p>
+  </section>
+
+  <div class="hidden lg:grid row-grid px-4 text-xs font-medium uppercase tracking-wide text-slate-500" style="display:none" id="head">
+    <div class="c-item">Item (in bin walking order)</div><div class="text-right">System</div><div>Counted</div><div class="text-right">Difference</div><div class="c-status">Status</div>
+  </div>
+  <div id="list" class="space-y-2"></div>
+  <p id="empty" hidden class="text-center text-slate-500 py-10">No lines match. Clear the search or choose “All”.</p>
+</main>
+
+<footer class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-300 shadow-lg">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-8 gap-y-2">
+    <div class="min-w-[9rem]">
+      <p class="text-xs text-slate-500">Counted</p>
+      <p id="sCount" class="font-semibold"></p>
+      <div class="h-1.5 bg-slate-200 rounded mt-1"><div id="bar" class="h-1.5 bg-sky-600 rounded"></div></div>
+    </div>
+    <div><p class="text-xs text-slate-500">Net value change</p><p id="sNet" class="font-semibold"></p></div>
+    <div><p class="text-xs text-slate-500">For approval</p><p id="sAppr" class="font-semibold"></p></div>
+    <div><p class="text-xs text-slate-500">Need your input</p><button id="sFix" class="font-semibold underline decoration-dotted"></button></div>
+    <div class="ml-auto flex items-center gap-3">
+      <span id="saved" class="text-xs text-slate-400"></span>
+      <button id="submit" class="rounded-md bg-sky-700 text-white px-5 py-2.5 font-semibold hover:bg-sky-800 disabled:bg-slate-300">Review and submit</button>
+    </div>
+  </div>
+</footer>
+
+<dialog id="dlg" class="rounded-xl p-0 w-[min(40rem,95vw)] backdrop:bg-slate-900/60">
+  <div class="p-5 space-y-4">
+    <h2 class="text-lg font-semibold">Review before submitting</h2>
+    <div id="dlgBody" class="space-y-4 text-sm max-h-[55vh] overflow-auto"></div>
+    <label id="partialWrap" class="flex gap-2 text-sm bg-amber-50 border border-amber-300 rounded-md p-3">
+      <input id="partial" type="checkbox" class="mt-0.5 h-4 w-4"><span id="partialText"></span>
+    </label>
+    <div class="flex justify-end gap-2">
+      <button id="back" class="rounded-md border border-slate-300 px-4 py-2">Back to count</button>
+      <button id="confirm" class="rounded-md bg-sky-700 text-white px-4 py-2 font-semibold disabled:bg-slate-300">Submit count</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+// sku, name, bin, unit, unit cost, system qty
+const ITEMS = [
+ ['FST-10442','Hex bolt M10×50, zinc','A-01-02','box of 100',14.80,42],
+ ['FST-10457','Hex nut M10, zinc','A-01-03','box of 200',9.60,35],
+ ['FST-11020','Washer M10, stainless','A-01-05','box of 500',18.25,18],
+ ['FST-12310','Wood screw 5×60','A-02-01','box of 200',11.40,64],
+ ['FST-13005','Wall anchor 8 mm','A-02-04','pack of 50',6.90,120],
+ ['SAF-20011','Nitrile gloves, size L','A-03-01','box of 100',8.75,96],
+ ['SAF-20012','Nitrile gloves, size XL','A-03-02','box of 100',8.75,54],
+ ['SAF-20440','Safety glasses, clear','A-03-04','each',3.20,210],
+ ['SAF-21008','Hard hat, white','B-01-01','each',12.50,38],
+ ['SAF-21500','Hi-vis vest, orange, L','B-01-03','each',5.40,75],
+ ['SAF-22100','Ear defenders SNR 31','B-01-06','each',17.90,22],
+ ['ELE-30105','Cable tie 300 mm, black','B-02-02','pack of 100',4.35,140],
+ ['ELE-30990','Insulation tape 19 mm','B-02-03','roll',0.95,480],
+ ['ELE-31200','Twin and earth cable 2.5 mm²','B-02-07','metre',1.18,650],
+ ['ELE-33015','LED work light 30 W','B-03-01','each',34.00,16],
+ ['PKG-40001','Carton 400×300×300','C-01-01','bundle of 25',21.50,88],
+ ['PKG-40210','Stretch wrap 500 mm','C-01-04','roll',7.80,132],
+ ['PKG-40300','Packing tape 48 mm','C-02-01','roll',1.45,360],
+ ['PKG-41000','Bubble wrap 750 mm × 50 m','C-02-05','roll',26.40,14],
+ ['CHM-50020','Penetrating oil 400 ml','C-03-02','can',4.10,97],
+ ['CHM-50100','Silicone sealant, clear','C-03-03','tube',3.65,144],
+ ['TLS-60015','Cordless drill 18 V','D-01-01','each',118.00,9],
+ ['TLS-60090','Tape measure 8 m','D-01-03','each',7.25,46],
+ ['TLS-60200','Utility knife blades','D-01-04','pack of 10',2.80,73]
+].map(([sku,name,bin,unit,cost,sys])=>({sku,name,bin,unit,cost,sys}));
+
+const REASONS = {
+  short:['Damaged or written off','Picked or issued, not recorded','Over-picked on an order','Missing, cause unknown'],
+  over:['Received, not yet booked','Return put back, not booked','Under-picked on an order'],
+  both:['Stock found in / moved to another bin','Unit of measure mix-up','Earlier count or entry error','Other (explain in note)']
+};
+const KEY='kestrel-cc-2612-07';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money=v=>(v<0?'−$':'$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const signed=v=>(v>0?'+':v<0?'−':'')+Math.abs(v).toLocaleString('en-US');
+const signedMoney=v=>(v>0?'+':'')+money(v);
+
+const blank=()=>({raw:'',reason:'',note:'',recount:false});
+let S={blind:false,lines:{},submitted:null};
+try{ S=Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{}); }catch(e){}
+ITEMS.forEach(i=>S.lines[i.sku]=Object.assign(blank(),S.lines[i.sku]));
+let filter='all';
+const rows={};
+
+function save(){
+  try{ localStorage.setItem(KEY,JSON.stringify(S));
+    $('saved').textContent='Draft saved '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  }catch(e){ $('saved').textContent='Draft not saved on this device'; }
+}
+
+// "4x24+7" -> 103. null = blank, NaN = not understood.
+function parseQty(raw,unit){
+  const t=raw.trim().replace(/,/g,'.');
+  if(!t) return null;
+  if(!/^\d+(\.\d+)?(\s*[+x×*]\s*\d+(\.\d+)?)*$/i.test(t)) return NaN;
+  const n=t.split('+').reduce((a,term)=>a+term.split(/[x×*]/i).reduce((p,f)=>p*Number(f),1),0);
+  if(unit!=='metre' && !Number.isInteger(n)) return NaN;
+  return Math.round(n*100)/100;
+}
+
+function calc(item){
+  const l=S.lines[item.sku], q=parseQty(l.raw,item.unit);
+  const r={l,q,diff:0,value:0,large:false,missing:[]};
+  if(q===null){r.state='uncounted';return r}
+  if(Number.isNaN(q)){r.state='invalid';r.missing.push('a valid count');return r}
+  r.diff=Math.round((q-item.sys)*100)/100;
+  r.value=Math.round(r.diff*item.cost*100)/100;
+  if(!r.diff){r.state='match';return r}
+  r.pct=item.sys?Math.abs(r.diff)/item.sys*100:100;
+  r.large=Math.abs(r.value)>=150||(r.pct>=10&&Math.abs(r.value)>=25);
+  if(!l.reason) r.missing.push('a reason');
+  if(r.large&&!l.recount) r.missing.push('a recount');
+  if((r.large||l.reason.startsWith('Other'))&&l.note.trim().length<5) r.missing.push('a note');
+  r.state=r.missing.length?'todo':r.large?'approval':'ready';
+  return r;
+}
+
+function build(){
+  $('list').innerHTML=ITEMS.map(i=>`
+  <article class="line bg-white rounded-lg border border-slate-200 border-l-4 p-3" data-sku="${i.sku}">
+    <div class="row-grid items-start">
+      <div class="c-item">
+        <p class="font-medium">${esc(i.name)}</p>
+        <p class="text-sm text-slate-500"><span class="font-mono font-semibold text-slate-800 bg-slate-100 rounded px-1">${i.bin}</span>
+          <span class="font-mono">${i.sku}</span> · ${i.unit} · ${money(i.cost)}</p>
+      </div>
+      <div class="lg:text-right"><p class="text-xs text-slate-500 lg:hidden">System</p><p class="sys text-lg tabular-nums"></p></div>
+      <div>
+        <label class="text-xs text-slate-500 lg:hidden" for="q-${i.sku}">Counted</label>
+        <div class="flex gap-1">
+          <input id="q-${i.sku}" class="qty w-full min-w-0 rounded-md border border-slate-300 px-2 py-1.5 text-lg text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100"
+            inputmode="text" autocomplete="off" aria-label="Counted quantity of ${esc(i.name)}">
+          <button class="same rounded-md border border-slate-300 px-2 text-emerald-700 hover:bg-emerald-50" title="Matches system quantity" aria-label="Matches system quantity">✓</button>
+        </div>
+        <p class="sum text-xs text-slate-500 mt-1 text-right"></p>
+      </div>
+      <div class="diff lg:text-right tabular-nums"></div>
+      <div class="c-status"><span class="badge inline-block rounded-full px-2.5 py-1 text-xs font-semibold"></span></div>
+    </div>
+    <div class="detail mt-3 pt-3 border-t border-slate-100 grid gap-2 md:grid-cols-[16rem_1fr_auto] items-start" hidden>
+      <select class="reason rounded-md border px-2 py-2 text-sm bg-white disabled:bg-slate-100" aria-label="Reason for difference"></select>
+      <input class="note rounded-md border px-3 py-2 text-sm disabled:bg-slate-100" maxlength="200" aria-label="Note">
+      <label class="recountWrap flex items-center gap-2 text-sm py-2"><input type="checkbox" class="recount h-4 w-4"> I recounted this bin</label>
+    </div>
+  </article>`).join('');
+
+  ITEMS.forEach(item=>{
+    const el=document.querySelector(`[data-sku="${item.sku}"]`), f=c=>el.querySelector('.'+c);
+    const row=rows[item.sku]={el,item,qty:f('qty'),same:f('same'),reason:f('reason'),note:f('note'),recount:f('recount'),f};
+    const l=S.lines[item.sku];
+    row.qty.value=l.raw; row.note.value=l.note;
+    // Counts are evaluated on commit (Enter / leaving the box) so a blind count stays blind while typing.
+    const commit=()=>{
+      if(row.qty.value!==l.raw){ l.raw=row.qty.value; l.recount=false; paint(item.sku); save(); }
+    };
+    row.commit=commit;
+    row.qty.addEventListener('change',commit);
+    row.same.onclick=()=>{ row.qty.value=item.sys; commit(); focusNext(item.sku); };
+    row.reason.onchange=()=>{ l.reason=row.reason.value; paint(item.sku); save(); };
+    row.note.oninput=()=>{ l.note=row.note.value; paint(item.sku); save(); };
+    row.recount.onchange=()=>{ l.recount=row.recount.checked; paint(item.sku); save(); };
+    row.qty.onkeydown=e=>{
+      if(e.key!=='Enter') return;
+      e.preventDefault(); commit();
+      const c=calc(item);
+      if(c.state==='invalid') row.qty.select();
+      else if(c.state==='todo'&&!l.reason) row.reason.focus();
+      else focusNext(item.sku);
+    };
+    const onEnter=e=>{
+      if(e.key!=='Enter') return;
+      e.preventDefault();
+      const c=calc(item);
+      if(!l.reason) row.reason.focus();
+      else if(c.missing.includes('a note')&&e.target!==row.note) row.note.focus();
+      else if(c.missing.includes('a recount')) row.recount.focus();
+      else if(c.missing.includes('a note')) row.note.focus();
+      else focusNext(item.sku);
+    };
+    row.reason.onkeydown=row.note.onkeydown=row.recount.onkeydown=onEnter;
+  });
+}
+
+function focusNext(sku){
+  const visible=ITEMS.filter(i=>!rows[i.sku].el.hidden);
+  const at=ITEMS.findIndex(i=>i.sku===sku);
+  const next=visible.find(i=>ITEMS.indexOf(i)>at&&!S.lines[i.sku].raw);
+  const fallback=visible.find(i=>ITEMS.indexOf(i)>at);
+  const t=next||fallback;
+  if(t) rows[t.sku].qty.focus(); else $('submit').focus();
+}
+
+function paint(sku){
+  const row=rows[sku], {item,f}=row, c=calc(item), l=c.l, locked=!!S.submitted;
+  const reveal=!S.blind||(c.q!==null&&!Number.isNaN(c.q))||locked;
+  f('sys').textContent=reveal?item.sys.toLocaleString('en-US'):'hidden';
+  f('sys').classList.toggle('text-slate-400',!reveal);
+  row.qty.disabled=locked;
+  row.same.hidden=S.blind||locked;
+  f('sum').textContent=/[+x×*]/i.test(l.raw)&&c.q>=0?'= '+c.q:'';
+  f('diff').innerHTML=c.diff
+    ?`<p class="text-lg font-semibold ${c.diff<0?'text-rose-700':'text-indigo-700'}">${signed(c.diff)}</p>
+      <p class="text-xs text-slate-500">${signedMoney(c.value)} · ${item.sys?Math.round(c.pct)+'%':'new'}</p>`
+    :`<p class="text-slate-400">${c.state==='match'?'0':'—'}</p>`;
+
+  const held=locked&&c.state==='approval';
+  const [text,badge,edge]={
+    uncounted:['Not counted','bg-slate-100 text-slate-600','#cbd5e1'],
+    invalid:[item.unit==='metre'?'Enter a number':'Enter a whole number','bg-rose-100 text-rose-800','#e11d48'],
+    match:['Matches','bg-emerald-100 text-emerald-800','#10b981'],
+    todo:['Needs '+c.missing.join(', '),'bg-amber-100 text-amber-900','#f59e0b'],
+    ready:[locked?'Adjusted':'Ready to adjust','bg-sky-100 text-sky-800','#0284c7'],
+    approval:[held?'Awaiting Marta Olsen':'Goes to supervisor','bg-violet-100 text-violet-800','#7c3aed']
+  }[c.state];
+  f('badge').textContent=locked&&c.state==='uncounted'?'Left unchanged':text;
+  f('badge').className='badge inline-block rounded-full px-2.5 py-1 text-xs font-semibold '+badge;
+  row.el.style.borderLeftColor=edge;
+
+  f('detail').hidden=!c.diff;
+  if(!c.diff) return;
+  const dir=c.diff<0?'short':'over';
+  if(row.reason.dataset.dir!==dir){
+    const opts=[...REASONS[dir],...REASONS.both];
+    if(!opts.includes(l.reason)) l.reason='';
+    row.reason.innerHTML=`<option value="">${dir==='short'?'Why is stock short?':'Why is there extra stock?'}</option>`+opts.map(o=>`<option>${esc(o)}</option>`).join('');
+    row.reason.dataset.dir=dir;
+  }
+  row.reason.value=l.reason;
+  const needNote=c.large||l.reason.startsWith('Other');
+  row.note.placeholder=needNote?'Note (required): what did you check or find?':'Note (optional)';
+  f('recountWrap').hidden=!c.large;
+  row.recount.checked=l.recount;
+  row.reason.disabled=row.note.disabled=row.recount.disabled=locked;
+  const amber=b=>b?'#f59e0b':'#cbd5e1';
+  row.reason.style.borderColor=amber(c.missing.includes('a reason'));
+  row.note.style.borderColor=amber(c.missing.includes('a note'));
+}
+
+const FILTERS={
+  all:['All',()=>true],
+  uncounted:['Not counted',c=>c.state==='uncounted'],
+  diff:['Differences',c=>!!c.diff],
+  todo:['Need your input',c=>c.state==='todo'||c.state==='invalid'],
+  approval:['For approval',c=>c.large]
+};
+
+// Visibility changes only when the filter or search changes, so a line never vanishes while being edited.
+function applyFilter(){
+  const q=$('scan').value.trim().toLowerCase();
+  let shown=0;
+  ITEMS.forEach(i=>{
+    const ok=FILTERS[filter][1](calc(i))&&(!q||`${i.sku} ${i.bin} ${i.name}`.toLowerCase().includes(q));
+    rows[i.sku].el.hidden=!ok; shown+=ok;
+  });
+  $('empty').hidden=shown>0;
+  summary();
+}
+
+function summary(){
+  const all=ITEMS.map(i=>calc(i));
+  const counted=all.filter(c=>c.state!=='uncounted'&&c.state!=='invalid').length;
+  const net=all.reduce((a,c)=>a+c.value,0);
+  const todo=all.filter(FILTERS.todo[1]).length;
+  $('sCount').textContent=`${counted} of ${ITEMS.length} lines`;
+  $('bar').style.width=counted/ITEMS.length*100+'%';
+  $('sNet').textContent=signedMoney(net);
+  $('sAppr').textContent=all.filter(c=>c.large).length+' lines';
+  $('sFix').textContent=todo+' lines';
+  $('sFix').classList.toggle('text-amber-700',todo>0);
+  $('submit').disabled=!!S.submitted||!counted&&!todo;
+  $('submit').textContent=S.submitted?'Submitted':'Review and submit';
+  $('filters').innerHTML=Object.entries(FILTERS).map(([k,[label,test]])=>
+    `<button data-f="${k}" aria-pressed="${k===filter}" class="rounded-full border px-3 py-1 ${k===filter?'bg-slate-900 text-white border-slate-900':'border-slate-300 hover:bg-slate-50'}">${label} <span class="opacity-60">${all.filter(test).length}</span></button>`).join('');
+}
+
+function renderBanner(){
+  const s=S.submitted;
+  $('banner').hidden=!s;
+  if(!s) return;
+  $('banner').innerHTML=`<p class="font-semibold text-emerald-900">Count CC-2612-07 submitted at ${esc(s.at)}</p>
+    <p class="text-sm text-emerald-900">${s.posted} adjustments posted · ${s.held} held for Marta Olsen (stock stays at the system quantity until she approves) · ${s.matched} matched · ${s.skipped} not counted.</p>
+    <p class="text-xs text-emerald-800 mt-1">Demo only: nothing is sent to a real system. “Reset demo” starts a new count.</p>`;
+}
+
+function refresh(){
+  ITEMS.forEach(i=>paint(i.sku));
+  renderBanner(); applyFilter();
+}
+
+// Every paint also updates the totals.
+const paintLine=paint;
+paint=sku=>{ paintLine(sku); summary(); };
+
+function setFilter(k){ filter=k; $('scan').value=''; applyFilter(); }
+$('filters').onclick=e=>{ const b=e.target.closest('[data-f]'); if(b) setFilter(b.dataset.f); };
+$('sFix').onclick=()=>{
+  setFilter('todo');
+  const first=ITEMS.find(i=>FILTERS.todo[1](calc(i)));
+  if(!first){ setFilter('all'); return; }
+  const r=rows[first.sku], c=calc(first);
+  (c.state==='invalid'?r.qty:!c.l.reason?r.reason:c.missing.includes('a note')?r.note:r.recount).focus();
+};
+$('scan').oninput=applyFilter;
+$('scan').onkeydown=e=>{
+  if(e.key!=='Enter') return;
+  const q=$('scan').value.trim().toLowerCase();
+  const hit=ITEMS.find(i=>i.sku.toLowerCase()===q)||ITEMS.find(i=>!rows[i.sku].el.hidden);
+  if(!hit) return;
+  filter='all'; $('scan').value=''; applyFilter();
+  rows[hit.sku].qty.focus(); rows[hit.sku].qty.select();
+  rows[hit.sku].el.scrollIntoView({block:'center'});
+};
+$('blind').checked=S.blind;
+$('blind').onchange=()=>{ S.blind=$('blind').checked; save(); refresh(); };
+$('print').onclick=()=>window.print();
+$('reset').onclick=()=>{
+  if(!confirm('Clear every count, reason and note on this sheet?')) return;
+  try{localStorage.removeItem(KEY)}catch(e){}
+  S={blind:S.blind,lines:{},submitted:null};
+  ITEMS.forEach(i=>S.lines[i.sku]=blank());
+  filter='all'; $('scan').value=''; $('saved').textContent='';
+  build(); refresh();
+};
+$('csv').onclick=()=>{
+  const cell=v=>{ let s=String(v); if(/^[=+@\t\r]/.test(s)||/^-\D/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; };
+  const out=[['SKU','Name','Bin','Unit','Unit cost','System qty','Counted qty','Difference','Value','Reason','Note','Needs approval']];
+  ITEMS.forEach(i=>{
+    const c=calc(i), ok=c.state!=='uncounted'&&c.state!=='invalid', hide=S.blind&&!ok&&!S.submitted;
+    out.push([i.sku,i.name,i.bin,i.unit,i.cost,hide?'':i.sys,ok?c.q:'',ok?c.diff:'',ok?c.value:'',c.diff?c.l.reason:'',c.diff?c.l.note:'',c.large?'yes':'no']);
+  });
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+out.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));
+  a.download='CC-2612-07.csv'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+function groups(){
+  const g={approval:[],ready:[],match:[],uncounted:[]};
+  ITEMS.forEach(i=>{ const c=calc(i); if(g[c.state]) g[c.state].push({i,c}); });
+  return g;
+}
+$('submit').onclick=()=>{
+  ITEMS.forEach(i=>rows[i.sku].commit());
+  if(ITEMS.some(i=>FILTERS.todo[1](calc(i)))){ $('sFix').click(); return; }
+  const g=groups();
+  const section=(title,hint,list)=>`<section><h3 class="font-semibold">${title} (${list.length}) <span class="font-normal text-slate-500">${signedMoney(list.reduce((a,x)=>a+x.c.value,0))}</span></h3>
+    <p class="text-slate-500">${hint}</p>
+    ${list.length?`<ul class="mt-1 divide-y divide-slate-100">${list.map(({i,c})=>`<li class="py-1.5 flex justify-between gap-3">
+      <span><span class="font-mono text-xs">${i.bin}</span> ${esc(i.name)}<br><span class="text-slate-500">${esc(c.l.reason)}${c.l.note?' · '+esc(c.l.note):''}</span></span>
+      <span class="text-right whitespace-nowrap tabular-nums">${i.sys} → ${c.q}<br><span class="text-slate-500">${signedMoney(c.value)}</span></span></li>`).join('')}</ul>`:''}</section>`;
+  $('dlgBody').innerHTML=section('Sent to Marta Olsen for approval','Stock does not change until she approves.',g.approval)
+    +section('Adjusted immediately','Within your limit.',g.ready)
+    +`<p>${g.match.length} lines match the system.</p>`;
+  const n=g.uncounted.length;
+  $('partialWrap').hidden=!n;
+  $('partialText').textContent=`${n} ${n===1?'line is':'lines are'} not counted and will be left unchanged. Submit a partial count anyway.`;
+  $('partial').checked=false;
+  $('confirm').disabled=n>0;
+  $('dlg').showModal();
+};
+$('partial').onchange=()=>$('confirm').disabled=!$('partial').checked;
+$('back').onclick=()=>$('dlg').close();
+$('confirm').onclick=()=>{
+  const g=groups();
+  S.submitted={at:new Date().toLocaleString([], {dateStyle:'medium',timeStyle:'short'}),posted:g.ready.length,held:g.approval.length,matched:g.match.length,skipped:g.uncounted.length};
+  save(); $('dlg').close(); filter='all'; $('scan').value=''; refresh(); window.scrollTo(0,0);
+};
+
+// Column headings on wide screens only
+const wide=matchMedia('(min-width:1024px)'), head=()=>$('head').style.display=wide.matches?'grid':'none';
+wide.addEventListener('change',head); head();
+
+build(); refresh();
+</script>
+</body>
+</html>

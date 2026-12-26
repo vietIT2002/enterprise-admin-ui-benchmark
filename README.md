@@ -8,6 +8,8 @@ Each screen was built twice by the same model from the same brief: once as the a
 
 Start with [benchmark/REPORT.md](benchmark/REPORT.md) for the results and their limitations. The latest measurement, of v0.7.0, is in [V070.md](benchmark/runs/2026-12-10-v070-claude-green/V070.md). v0.7.1, which fixes printed documents, is measured in [V071.md](benchmark/runs/2026-12-10-v071-docs-claude-green/V071.md). Codex compatibility, from install to the audit, is in [COMPAT.md](benchmark/runs/2026-12-10-codex-compat/COMPAT.md).
 
+A smaller blind check on Claude Sonnet 5.6, seven screens built once with and once without the skill, is in [2026-12-27-sonnet56-check](benchmark/runs/2026-12-27-sonnet56-check/README.md). It also compares three list pages that separate agents built.
+
 ## Contents
 
 | Path | What it is |

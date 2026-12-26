@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoices</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 text-sm antialiased">
+<main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+
+  <header class="mb-5">
+    <h1 class="text-2xl font-semibold tracking-tight">Invoices</h1>
+    <p id="asOf" class="text-slate-500"></p>
+  </header>
+
+  <section id="stats" class="mb-5 grid gap-3 sm:grid-cols-3" aria-label="Receivables summary"></section>
+
+  <section class="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div id="tabs" class="flex gap-1 overflow-x-auto border-b border-slate-200 px-3 pt-2" role="group" aria-label="Status"></div>
+
+    <form id="filters" class="flex flex-wrap items-end gap-3 border-b border-slate-200 p-3">
+      <label class="grow basis-60">
+        <span class="mb-1 block text-xs font-medium text-slate-500">Search</span>
+        <input name="q" type="search" placeholder="Invoice, order or customer" class="w-full rounded-md border border-slate-300 px-3 py-1.5">
+      </label>
+      <label>
+        <span class="mb-1 block text-xs font-medium text-slate-500">Customer</span>
+        <select name="customer" class="rounded-md border border-slate-300 bg-white px-2 py-1.5"><option value="">All customers</option></select>
+      </label>
+      <label>
+        <span class="mb-1 block text-xs font-medium text-slate-500">Date field</span>
+        <select name="dateField" class="rounded-md border border-slate-300 bg-white px-2 py-1.5">
+          <option value="issuedAt">Issued</option>
+          <option value="dueAt">Due</option>
+        </select>
+      </label>
+      <label>
+        <span class="mb-1 block text-xs font-medium text-slate-500">From</span>
+        <input name="from" type="date" class="rounded-md border border-slate-300 px-2 py-1">
+      </label>
+      <label>
+        <span class="mb-1 block text-xs font-medium text-slate-500">To</span>
+        <input name="to" type="date" class="rounded-md border border-slate-300 px-2 py-1">
+      </label>
+      <button type="reset" class="rounded-md px-3 py-1.5 font-medium text-indigo-700 hover:bg-indigo-50">Clear filters</button>
+    </form>
+
+    <div id="bulk" class="hidden flex-wrap items-center gap-2 border-b border-indigo-200 bg-indigo-50 px-3 py-2">
+      <span id="bulkText" class="font-medium" aria-live="polite"></span>
+      <button id="selectAll" type="button" class="font-medium text-indigo-700 underline"></button>
+      <div class="ml-auto flex flex-wrap gap-2">
+        <button id="actPaid" type="button" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">Mark as paid</button>
+        <button id="actRemind" type="button" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">Send reminder</button>
+        <button id="actExport" type="button" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50">Export CSV</button>
+        <button id="actClear" type="button" class="rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-indigo-100">Clear selection</button>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full whitespace-nowrap text-left">
+        <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+          <tr id="head"></tr>
+        </thead>
+        <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+
+    <footer class="flex flex-wrap items-center gap-3 border-t border-slate-200 px-3 py-2">
+      <span id="range" class="text-slate-600" aria-live="polite"></span>
+      <label class="ml-auto text-slate-600">Rows per page
+        <select id="size" class="ml-1 rounded-md border border-slate-300 bg-white px-2 py-1">
+          <option>10</option><option selected>25</option><option>50</option><option>100</option>
+        </select>
+      </label>
+      <nav id="pager" class="flex gap-1" aria-label="Pagination"></nav>
+    </footer>
+  </section>
+</main>
+
+<dialog id="confirm" class="w-full max-w-md rounded-lg p-0 shadow-xl backdrop:bg-slate-900/40">
+  <form method="dialog" class="p-5">
+    <h2 id="confirmTitle" class="text-lg font-semibold"></h2>
+    <p id="confirmBody" class="mt-2 text-slate-600"></p>
+    <div class="mt-5 flex justify-end gap-2">
+      <button value="cancel" class="rounded-md border border-slate-300 px-3 py-1.5 font-medium">Cancel</button>
+      <button id="confirmOk" value="ok" class="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700"></button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="fixed bottom-4 left-1/2 hidden -translate-x-1/2 items-center gap-4 rounded-md bg-slate-900 px-4 py-2 text-white shadow-lg" role="status">
+  <span id="toastText"></span>
+  <button id="undo" type="button" class="font-semibold text-indigo-300 underline">Undo</button>
+</div>
+
+<script src="invoices.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  if (!Array.isArray(window.INVOICES)) {
+    $('asOf').textContent = 'Could not load invoices.js. Keep it in the same folder as this page.';
+    return;
+  }
+
+  const invoices = window.INVOICES.map(i => ({ ...i }));
+  const form = $('filters');
+  const selected = new Set();
+  const state = { status: 'All', sort: 'issuedAt', dir: -1, page: 1, size: 25 };
+
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const now = new Date();
+  const today = iso(now);
+  const nextWeek = iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
+
+  const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const date = s => dateFmt.format(new Date(s + 'T00:00:00Z'));
+  const sum = (list, key) => list.reduce((t, i) => t + Math.round(i[key] * 100), 0) / 100;
+  const plural = n => `${n} invoice${n === 1 ? '' : 's'}`;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const badge = {
+    Open: 'bg-sky-50 text-sky-800 ring-sky-200',
+    Paid: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+    Overdue: 'bg-red-50 text-red-800 ring-red-200'
+  };
+  const columns = [
+    ['id', 'Invoice'], ['order', 'Order'], ['customer', 'Customer'], ['issuedAt', 'Issued'],
+    ['dueAt', 'Due'], ['status', 'Status'], ['total', 'Total', true], ['balance', 'Balance', true]
+  ];
+
+  [...new Set(invoices.map(i => i.customer))].sort().forEach(c => form.customer.add(new Option(c, c)));
+
+  // Everything except the status tab, so each tab can show its own count.
+  function matchFilters() {
+    const q = form.q.value.trim().toLowerCase();
+    const customer = form.customer.value, field = form.dateField.value;
+    const from = form.from.value, to = form.to.value;
+    return invoices.filter(i =>
+      (!q || `${i.id} ${i.order} ${i.customer}`.toLowerCase().includes(q)) &&
+      (!customer || i.customer === customer) &&
+      (!from || i[field] >= from) &&
+      (!to || i[field] <= to));
+  }
+
+  function visible(base = matchFilters()) {
+    const k = state.sort;
+    return base
+      .filter(i => state.status === 'All' || i.status === state.status)
+      .sort((a, b) => {
+        const c = typeof a[k] === 'number' ? a[k] - b[k] : a[k].localeCompare(b[k]);
+        return (c || a.id.localeCompare(b.id)) * state.dir;
+      });
+  }
+
+  const pageCount = list => Math.max(1, Math.ceil(list.length / state.size));
+  const pageSlice = list => list.slice((state.page - 1) * state.size, state.page * state.size);
+
+  function renderStats() {
+    const unpaid = invoices.filter(i => i.status !== 'Paid');
+    const cards = [
+      ['Outstanding', unpaid, 'text-slate-900'],
+      ['Overdue', unpaid.filter(i => i.status === 'Overdue'), 'text-red-700'],
+      ['Due in the next 7 days', unpaid.filter(i => i.status === 'Open' && i.dueAt >= today && i.dueAt <= nextWeek), 'text-amber-700']
+    ];
+    $('stats').innerHTML = cards.map(([label, list, color]) => `
+      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <p class="text-xs font-medium uppercase text-slate-500">${label}</p>
+        <p class="mt-1 text-2xl font-semibold tabular-nums ${color}">${usd.format(sum(list, 'balance'))}</p>
+        <p class="text-slate-500">${plural(list.length)}</p>
+      </div>`).join('');
+  }
+
+  function render() {
+    const base = matchFilters();
+    const list = visible(base);
+    state.page = Math.min(state.page, pageCount(list));
+    const page = pageSlice(list);
+
+    $('tabs').innerHTML = ['All', 'Open', 'Overdue', 'Paid'].map(s => {
+      const on = state.status === s;
+      const n = s === 'All' ? base.length : base.filter(i => i.status === s).length;
+      return `<button type="button" data-status="${s}" aria-pressed="${on}" class="border-b-2 px-3 py-2 font-medium ${on ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}">${s} <span class="ml-1 rounded-full bg-slate-100 px-1.5 text-xs text-slate-600">${n}</span></button>`;
+    }).join('');
+
+    $('head').innerHTML = `<th class="w-10 px-3 py-2"><input id="pageCheck" type="checkbox" aria-label="Select all on this page"></th>` +
+      columns.map(([key, label, right]) => {
+        const on = state.sort === key;
+        return `<th class="px-3 py-2 ${right ? 'text-right' : ''}" aria-sort="${on ? (state.dir > 0 ? 'ascending' : 'descending') : 'none'}">
+          <button type="button" data-sort="${key}" class="font-semibold uppercase hover:text-slate-900">${label} <span aria-hidden="true">${on ? (state.dir > 0 ? '&uarr;' : '&darr;') : ''}</span></button></th>`;
+      }).join('');
+
+    const checked = page.filter(i => selected.has(i.id)).length;
+    $('pageCheck').checked = page.length > 0 && checked === page.length;
+    $('pageCheck').indeterminate = checked > 0 && checked < page.length;
+    $('pageCheck').disabled = !page.length;
+
+    $('rows').innerHTML = page.map(i => `
+      <tr class="${selected.has(i.id) ? 'bg-indigo-50/60' : 'hover:bg-slate-50'}">
+        <td class="px-3 py-2"><input type="checkbox" data-id="${esc(i.id)}" aria-label="Select ${esc(i.id)}" ${selected.has(i.id) ? 'checked' : ''}></td>
+        <td class="px-3 py-2 font-medium">${esc(i.id)}</td>
+        <td class="px-3 py-2 text-slate-500">${esc(i.order)}</td>
+        <td class="px-3 py-2">${esc(i.customer)}</td>
+        <td class="px-3 py-2 tabular-nums">${date(i.issuedAt)}</td>
+        <td class="px-3 py-2 tabular-nums ${i.status === 'Overdue' ? 'font-medium text-red-700' : ''}">${date(i.dueAt)}</td>
+        <td class="px-3 py-2"><span class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${badge[i.status] || ''}">${esc(i.status)}</span></td>
+        <td class="px-3 py-2 text-right tabular-nums">${usd.format(i.total)}</td>
+        <td class="px-3 py-2 text-right tabular-nums ${i.balance ? 'font-medium' : 'text-slate-400'}">${usd.format(i.balance)}</td>
+      </tr>`).join('') ||
+      `<tr><td colspan="9" class="px-3 py-12 text-center text-slate-500">No invoices match these filters.</td></tr>`;
+
+    const first = list.length ? (state.page - 1) * state.size + 1 : 0;
+    $('range').textContent = `${first}-${first ? first + page.length - 1 : 0} of ${list.length} · Balance ${usd.format(sum(list, 'balance'))}`;
+
+    const last = pageCount(list);
+    const btn = (label, target, disabled, current) =>
+      `<button type="button" data-page="${target}" ${disabled ? 'disabled' : ''} ${current ? 'aria-current="page"' : ''} class="min-w-[2rem] rounded-md border px-2 py-1 disabled:opacity-40 ${current ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white hover:bg-slate-50'}">${label}</button>`;
+    const numbers = [...new Set([1, state.page - 1, state.page, state.page + 1, last])].filter(n => n >= 1 && n <= last);
+    $('pager').innerHTML = btn('Previous', state.page - 1, state.page === 1) +
+      numbers.map((n, x) => (x && n - numbers[x - 1] > 1 ? '<span class="px-1 py-1 text-slate-400">&hellip;</span>' : '') + btn(n, n, false, n === state.page)).join('') +
+      btn('Next', state.page + 1, state.page === last);
+
+    renderBulk(list);
+  }
+
+  const chosen = () => invoices.filter(i => selected.has(i.id));
+
+  function renderBulk(list) {
+    const picked = chosen();
+    $('bulk').classList.toggle('hidden', !picked.length);
+    $('bulk').classList.toggle('flex', picked.length > 0);
+    if (!picked.length) return;
+    const shown = new Set(list.map(i => i.id));
+    const hidden = picked.filter(i => !shown.has(i.id)).length;
+    $('bulkText').textContent = `${plural(picked.length)} selected · Balance ${usd.format(sum(picked, 'balance'))}` +
+      (hidden ? ` · ${hidden} hidden by filters` : '');
+    const more = list.some(i => !selected.has(i.id));
+    $('selectAll').hidden = !more;
+    $('selectAll').textContent = `Select all ${list.length} matching`;
+    const unpaid = picked.some(i => i.status !== 'Paid');
+    $('actPaid').disabled = !unpaid;
+    $('actRemind').disabled = !unpaid;
+  }
+
+  // Changing what is listed goes back to page 1.
+  const refilter = () => { state.page = 1; render(); };
+  form.addEventListener('input', refilter);
+  form.addEventListener('submit', e => e.preventDefault());
+  form.addEventListener('reset', () => { state.status = 'All'; setTimeout(refilter); });
+
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-status]');
+    if (!b) return;
+    state.status = b.dataset.status;
+    refilter();
+  });
+  $('head').addEventListener('click', e => {
+    const b = e.target.closest('[data-sort]');
+    if (!b) return;
+    const key = b.dataset.sort;
+    state.dir = state.sort === key ? -state.dir : 1;
+    state.sort = key;
+    refilter();
+  });
+  $('head').addEventListener('change', e => {
+    if (e.target.id !== 'pageCheck') return;
+    const on = e.target.checked;
+    pageSlice(visible()).forEach(i => on ? selected.add(i.id) : selected.delete(i.id));
+    render();
+    $('pageCheck').focus();
+  });
+  $('rows').addEventListener('change', e => {
+    const id = e.target.dataset.id;
+    if (!id) return;
+    e.target.checked ? selected.add(id) : selected.delete(id);
+    render();
+    $('rows').querySelector(`[data-id="${CSS.escape(id)}"]`)?.focus();
+  });
+  $('pager').addEventListener('click', e => {
+    const b = e.target.closest('[data-page]');
+    if (!b) return;
+    state.page = Number(b.dataset.page);
+    render();
+  });
+  $('size').addEventListener('change', e => { state.size = Number(e.target.value); refilter(); });
+  $('selectAll').addEventListener('click', () => { visible().forEach(i => selected.add(i.id)); render(); });
+  $('actClear').addEventListener('click', () => { selected.clear(); render(); });
+
+  function ask(title, body, ok, run) {
+    const d = $('confirm');
+    $('confirmTitle').textContent = title;
+    $('confirmBody').textContent = body;
+    $('confirmOk').textContent = ok;
+    d.returnValue = '';
+    d.onclose = () => { if (d.returnValue === 'ok') run(); };
+    d.showModal();
+  }
+
+  let timer, undoFn;
+  function toast(text, undo) {
+    clearTimeout(timer);
+    undoFn = undo;
+    $('toastText').textContent = text;
+    $('undo').hidden = !undo;
+    $('toast').classList.replace('hidden', 'flex');
+    timer = setTimeout(() => $('toast').classList.replace('flex', 'hidden'), 8000);
+  }
+  $('undo').addEventListener('click', () => {
+    undoFn?.();
+    renderStats();
+    render();
+    toast('Change undone.');
+  });
+
+  // Paid invoices in the selection are skipped by both actions below.
+  $('actPaid').addEventListener('click', () => {
+    const due = chosen().filter(i => i.status !== 'Paid');
+    ask(`Mark ${plural(due.length)} as paid?`,
+      `This clears ${usd.format(sum(due, 'balance'))} in outstanding balance. Already paid invoices are skipped.`,
+      'Mark as paid', () => {
+        const before = due.map(i => [i, i.status, i.balance]);
+        due.forEach(i => { i.status = 'Paid'; i.balance = 0; });
+        selected.clear();
+        renderStats();
+        render();
+        // TODO: persist to the ERP API.
+        toast(`${plural(due.length)} marked as paid.`, () =>
+          before.forEach(([i, status, balance]) => Object.assign(i, { status, balance })));
+      });
+  });
+
+  $('actRemind').addEventListener('click', () => {
+    const due = chosen().filter(i => i.status !== 'Paid');
+    const customers = new Set(due.map(i => i.customer)).size;
+    ask(`Send reminders for ${plural(due.length)}?`,
+      `${customers} customer${customers === 1 ? '' : 's'}, ${usd.format(sum(due, 'balance'))} outstanding. Paid invoices are skipped.`,
+      'Send reminders', () => {
+        // TODO: call the ERP mail service. Nothing is sent from this page.
+        selected.clear();
+        render();
+        toast(`Demo only: no email was sent for ${plural(due.length)}.`);
+      });
+  });
+
+  $('actExport').addEventListener('click', () => {
+    const picked = chosen();
+    // Quote every cell and defuse values a spreadsheet would read as a formula.
+    const cell = v => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+    const csv = [columns.map(c => c[1]), ...picked.map(i => columns.map(c => i[c[0]]))]
+      .map(r => r.map(cell).join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `invoices-${today}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`Exported ${plural(picked.length)}.`);
+  });
+
+  $('asOf').textContent = `${plural(invoices.length)} · as of ${date(today)}`;
+  renderStats();
+  render();
+})();
+</script>
+</body>
+</html>

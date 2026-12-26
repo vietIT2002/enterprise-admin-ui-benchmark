@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New supplier · Procurement</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style type="text/tailwindcss">
+  @layer components {
+    .inp { @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/30 disabled:bg-slate-100 disabled:text-slate-500; }
+    .inp[aria-invalid="true"] { @apply border-red-600 ring-1 ring-red-600; }
+    .btn { @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; }
+    .btn-p { @apply btn bg-indigo-700 text-white hover:bg-indigo-800; }
+    .btn-s { @apply btn border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+    .link { @apply rounded text-sm font-medium text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600; }
+    .card { @apply rounded-lg border border-slate-200 bg-white p-5 shadow-sm; }
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+<header class="border-b border-slate-200 bg-white">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div>
+      <p class="text-xs text-slate-500">Procurement / Suppliers / New</p>
+      <h1 id="title" class="text-lg font-semibold">New supplier onboarding</h1>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="status" class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">Draft</span>
+      <span id="saved" class="text-xs text-slate-500" aria-live="polite">Not saved yet</span>
+      <button id="saveBtn" type="button" class="btn-s">Save draft</button>
+      <button id="resetBtn" type="button" class="link">Discard</button>
+    </div>
+  </div>
+</header>
+
+<div class="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[230px_1fr]">
+  <nav aria-label="Onboarding steps"><ol id="steps" class="flex gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col"></ol></nav>
+  <main>
+    <form id="form" novalidate></form>
+  </main>
+</div>
+
+<dialog id="dlg" class="w-[min(28rem,92vw)] rounded-lg p-5 shadow-xl backdrop:bg-slate-900/40" aria-labelledby="dlgTitle">
+  <h2 id="dlgTitle" class="text-base font-semibold"></h2>
+  <p id="dlgBody" class="mt-2 text-sm text-slate-600"></p>
+  <div class="mt-5 flex justify-end gap-2">
+    <button id="dlgNo" type="button" class="btn-s">Cancel</button>
+    <button id="dlgYes" type="button" class="btn-p"></button>
+  </div>
+</dialog>
+
+<script>
+const KEY = 'supplier-onboarding-draft-v1';
+const STEPS = ['Company', 'Contacts', 'Bank & payment', 'Documents', 'Review & submit'];
+// Mock master data
+const EXISTING = [
+  { id: 'SUP-00412', name: 'Northwind Packaging Ltd', country: 'GB', tax: 'GB482915307' },
+  { id: 'SUP-00587', name: 'Meridian Industrial Supply GmbH', country: 'DE', tax: 'DE811204556' },
+  { id: 'SUP-00733', name: 'Lotus Components Co., Ltd', country: 'VN', tax: '0312456789' },
+  { id: 'SUP-00801', name: 'Cascade Office Solutions Inc', country: 'US', tax: '84-2917465' }
+];
+const COUNTRIES = { AU: 'Australia', DE: 'Germany', GB: 'United Kingdom', SG: 'Singapore', US: 'United States', VN: 'Vietnam' };
+const CURRENCIES = ['AUD', 'EUR', 'GBP', 'SGD', 'USD', 'VND'];
+const HOME_CUR = { AU: 'AUD', DE: 'EUR', GB: 'GBP', SG: 'SGD', US: 'USD', VN: 'VND' };
+const CATEGORIES = ['Raw materials', 'Packaging', 'IT hardware & software', 'Professional services', 'Logistics', 'Facilities & maintenance'];
+const TERMS = ['Net 15', 'Net 30', 'Net 45', 'Net 60', '2% 10, Net 30', 'Payment in advance'];
+const ROLES = ['Sales / account manager', 'Accounts receivable', 'Orders & delivery', 'Quality', 'Director'];
+const DOCS = [
+  { id: 'reg', name: 'Business registration certificate', req: () => true },
+  { id: 'tax', name: 'Tax registration (W-9, VAT certificate or equivalent)', req: () => true },
+  { id: 'bank', name: 'Bank letter or voided cheque', req: () => true, hint: 'Must show account holder name and number.' },
+  { id: 'ins', name: 'Liability insurance certificate', expiry: true, req: d => ['Logistics', 'Facilities & maintenance', 'Professional services'].includes(d.category), hint: 'Required for services and on-site work.' },
+  { id: 'iso', name: 'Quality certification (ISO 9001 or similar)', expiry: true, req: d => d.category === 'Raw materials', hint: 'Required for raw materials.' },
+  { id: 'nda', name: 'Signed code of conduct / NDA', req: () => false }
+];
+
+const blank = () => ({
+  legalName: '', tradingName: '', country: '', taxId: '', regNo: '', category: '', website: '', address: '', city: '', postcode: '', reason: '', annualSpend: '',
+  contacts: [{ name: '', role: ROLES[0], email: '', phone: '' }],
+  holder: '', holderReason: '', bankName: '', bankCountry: '', account: '', swift: '', currency: '', terms: 'Net 30', termsReason: '', method: 'Bank transfer',
+  docs: {}, declare: false, note: ''
+});
+let data = blank(), step = 0, errors = {}, submitted = null, dirty = false, saveTimer;
+
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s && s.data) { data = { ...blank(), ...s.data }; step = s.step || 0; submitted = s.submitted || null; }
+} catch (e) { /* storage unavailable: start blank */ }
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Date().toLocaleDateString('en-CA');
+const norm = v => v.toLowerCase().replace(/[^a-z0-9]/g, '');
+const stripSuffix = v => norm(v.replace(/\b(ltd|limited|inc|llc|gmbh|co|company|pte|pty)\b\.?/gi, ''));
+const money = n => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
+
+function save() {
+  clearTimeout(saveTimer);
+  try {
+    // File contents are never stored; only names and metadata.
+    localStorage.setItem(KEY, JSON.stringify({ data, step, submitted }));
+    dirty = false;
+    $('#saved').textContent = 'Saved on this device ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { $('#saved').textContent = 'Could not save. Keep this tab open.'; }
+}
+function touch() { dirty = true; $('#saved').textContent = 'Saving…'; clearTimeout(saveTimer); saveTimer = setTimeout(save, 600); }
+
+function duplicate() {
+  const tax = norm(data.taxId), name = stripSuffix(data.legalName);
+  const t = tax && EXISTING.find(s => norm(s.tax) === tax && (!data.country || s.country === data.country));
+  if (t) return { s: t, exact: true };
+  const n = name.length > 4 && EXISTING.find(s => stripSuffix(s.name) === name);
+  return n ? { s: n, exact: false } : null;
+}
+const holderMismatch = () => data.holder && data.legalName && stripSuffix(data.holder) !== stripSuffix(data.legalName);
+const longTerms = () => ['Net 15', 'Payment in advance'].includes(data.terms);
+
+function validate(i) {
+  const e = {}, need = (k, msg) => { if (!String(data[k]).trim()) e[k] = msg; };
+  if (i === 0) {
+    need('legalName', 'Enter the legal name as registered.'); need('country', 'Select the country of registration.');
+    need('taxId', 'Enter the tax ID. It is used to check for duplicates.'); need('category', 'Select a spend category.');
+    need('address', 'Enter the street address.'); need('city', 'Enter the city.');
+    need('reason', 'Tell the approver why this supplier is needed.');
+    if (data.annualSpend !== '' && !(Number(data.annualSpend) >= 0)) e.annualSpend = 'Enter a number of 0 or more.';
+    if (duplicate()?.exact) e.taxId = 'This tax ID already belongs to ' + duplicate().s.name + ' (' + duplicate().s.id + ').';
+  }
+  if (i === 1) data.contacts.forEach((c, n) => {
+    if (!c.name.trim()) e[`c.${n}.name`] = 'Enter a name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim())) e[`c.${n}.email`] = 'Enter an email such as name@company.com.';
+    if (c.phone && c.phone.replace(/\D/g, '').length < 7) e[`c.${n}.phone`] = 'Enter at least 7 digits.';
+  });
+  if (i === 2) {
+    need('holder', 'Enter the account holder name.'); need('bankName', 'Enter the bank name.'); need('bankCountry', 'Select the bank country.');
+    need('currency', 'Select the payment currency.');
+    const acc = data.account.replace(/\s/g, '');
+    if (!/^[A-Za-z0-9]{6,34}$/.test(acc)) e.account = 'Enter 6–34 letters or digits (IBAN or account number).';
+    if (!/^[A-Za-z]{6}[A-Za-z0-9]{2}([A-Za-z0-9]{3})?$/.test(data.swift.trim())) e.swift = 'SWIFT/BIC is 8 or 11 characters, e.g. DEUTDEFF.';
+    if (holderMismatch()) need('holderReason', 'Explain why the account holder differs from the legal name.');
+    if (longTerms()) need('termsReason', 'Terms shorter than Net 30 need a justification.');
+  }
+  if (i === 3) DOCS.forEach(d => {
+    const f = data.docs[d.id];
+    if (d.req(data) && !f) e['doc.' + d.id] = 'Attach this document.';
+    else if (f && d.expiry && !f.expiry) e['exp.' + d.id] = 'Enter the expiry date.';
+    else if (f && d.expiry && f.expiry < today()) e['exp.' + d.id] = 'This document has expired. Ask the supplier for a current one.';
+  });
+  if (i === 4 && !data.declare) e.declare = 'Confirm the declaration before submitting.';
+  return e;
+}
+
+const err = k => errors[k] ? `<p id="e-${k}" class="mt-1 text-sm text-red-700">${esc(errors[k])}</p>` : '';
+const aria = k => errors[k] ? `aria-invalid="true" aria-describedby="e-${k}"` : '';
+function get(path) { return path.split('.').reduce((o, p) => o?.[p], data); }
+function field(path, label, o = {}) {
+  const k = path.replace(/^contacts/, 'c'), v = get(path) ?? '', id = 'f-' + k.replace(/\./g, '-');
+  const attrs = `id="${id}" data-path="${path}" class="inp" ${o.req ? 'aria-required="true"' : ''} ${aria(k)}`;
+  let control;
+  if (o.options) control = `<select ${attrs}><option value="">Select…</option>${o.options.map(x => { const [val, txt] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(val)}" ${val === v ? 'selected' : ''}>${esc(txt)}</option>`; }).join('')}</select>`;
+  else if (o.area) control = `<textarea ${attrs} rows="3">${esc(v)}</textarea>`;
+  else control = `<input ${attrs} type="${o.type || 'text'}" value="${esc(v)}" ${o.extra || ''}>`;
+  return `<div class="${o.wide ? 'sm:col-span-2' : ''}"><label for="${id}" class="mb-1 block text-sm font-medium text-slate-700">${label}${o.req ? ' <span class="text-red-700" aria-hidden="true">*</span>' : ' <span class="font-normal text-slate-500">(optional)</span>'}</label>${control}${o.hint ? `<p class="mt-1 text-xs text-slate-500">${o.hint}</p>` : ''}${err(k)}</div>`;
+}
+const section = (title, body, note = '') => `<section class="card mb-4"><h3 class="text-sm font-semibold">${title}</h3>${note ? `<p class="mt-1 text-sm text-slate-600">${note}</p>` : ''}<div class="mt-4 grid gap-4 sm:grid-cols-2">${body}</div></section>`;
+const notice = (tone, html) => `<div class="mb-4 rounded-md border p-3 text-sm ${tone === 'red' ? 'border-red-300 bg-red-50 text-red-900' : 'border-amber-300 bg-amber-50 text-amber-900'}">${html}</div>`;
+
+function dupBanner() {
+  const d = duplicate();
+  if (!d) return '';
+  return notice(d.exact ? 'red' : 'amber', `<strong>${d.exact ? 'Supplier already exists.' : 'Possible duplicate.'}</strong> ${esc(d.s.name)} (${d.s.id}, ${COUNTRIES[d.s.country]}) ${d.exact ? 'has the same tax ID. Use the existing record instead of creating a new one.' : 'has a very similar name. Check before you continue.'}`);
+}
+
+const views = [
+  () => `<div id="dup" aria-live="polite">${dupBanner()}</div>` +
+    section('Legal identity',
+      field('legalName', 'Legal name', { req: 1, wide: 1 }) + field('tradingName', 'Trading name') +
+      field('country', 'Country of registration', { req: 1, options: Object.entries(COUNTRIES) }) +
+      field('taxId', 'Tax ID / VAT number', { req: 1 }) + field('regNo', 'Company registration number') +
+      field('category', 'Spend category', { req: 1, options: CATEGORIES, hint: 'Decides which documents are required.' }) +
+      field('website', 'Website', { type: 'url' })) +
+    section('Registered address', field('address', 'Street address', { req: 1, wide: 1 }) + field('city', 'City', { req: 1 }) + field('postcode', 'Postcode')) +
+    section('Business need', field('reason', 'Why do we need this supplier?', { req: 1, area: 1, wide: 1 }) + field('annualSpend', 'Expected annual spend (USD)', { type: 'number', extra: 'min="0" step="1000"', hint: 'Over $50,000 adds Finance Director approval.' })),
+
+  () => data.contacts.map((c, n) => section(n === 0 ? 'Primary contact' : 'Contact ' + (n + 1),
+      field(`contacts.${n}.name`, 'Full name', { req: 1 }) + field(`contacts.${n}.role`, 'Role', { req: 1, options: ROLES }) +
+      field(`contacts.${n}.email`, 'Email', { req: 1, type: 'email', hint: n === 0 ? 'Purchase orders are sent here.' : '' }) + field(`contacts.${n}.phone`, 'Phone', { type: 'tel' }) +
+      (n ? `<div class="sm:col-span-2"><button type="button" class="link" data-remove="${n}">Remove contact ${n + 1}</button></div>` : ''))).join('') +
+    `<button type="button" class="btn-s mb-4" data-add>+ Add contact</button>`,
+
+  () => notice('amber', '<strong>Verify bank details by phone.</strong> Call the supplier on a number you already trust, not one taken from the email or invoice that sent these details.') +
+    section('Bank account',
+      field('holder', 'Account holder name', { req: 1, wide: 1 }) +
+      (holderMismatch() ? field('holderReason', 'Why does the holder differ from the legal name?', { req: 1, wide: 1 }) : '') +
+      field('bankName', 'Bank name', { req: 1 }) + field('bankCountry', 'Bank country', { req: 1, options: Object.entries(COUNTRIES) }) +
+      field('account', 'IBAN / account number', { req: 1, extra: 'autocomplete="off" spellcheck="false"' }) +
+      field('swift', 'SWIFT / BIC', { req: 1, extra: 'autocomplete="off" spellcheck="false"' })) +
+    section('Payment terms',
+      field('currency', 'Currency', { req: 1, options: CURRENCIES }) + field('terms', 'Payment terms', { req: 1, options: TERMS, hint: 'Company standard is Net 30.' }) +
+      field('method', 'Payment method', { req: 1, options: ['Bank transfer', 'Direct debit', 'Company card'] }) +
+      (longTerms() ? field('termsReason', 'Justification for non-standard terms', { req: 1, area: 1, wide: 1 }) : '')),
+
+  () => `<section class="card mb-4"><h3 class="text-sm font-semibold">Supporting documents</h3><p class="mt-1 text-sm text-slate-600">PDF, JPG or PNG, up to 10 MB each.</p><ul class="mt-3 divide-y divide-slate-200">${DOCS.map(d => {
+      const f = data.docs[d.id], req = d.req(data);
+      return `<li class="py-4"><div class="flex flex-wrap items-start justify-between gap-3"><div class="min-w-0"><p class="text-sm font-medium">${d.name} <span class="ml-1 rounded px-1.5 py-0.5 text-xs ${req ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600'}">${req ? 'Required' : 'Optional'}</span></p>${d.hint ? `<p class="text-xs text-slate-500">${d.hint}</p>` : ''}${f ? `<p class="mt-1 break-all text-sm text-emerald-800">✓ ${esc(f.name)} · ${f.size}</p>` : ''}</div>
+        <div class="flex items-center gap-3">${f ? `<button type="button" class="link" data-undoc="${d.id}" aria-label="Remove ${d.name}">Remove</button>` : ''}<label class="btn-s cursor-pointer focus-within:ring-2 focus-within:ring-indigo-600">${f ? 'Replace' : 'Choose file'}<input type="file" id="f-doc-${d.id}" data-doc="${d.id}" accept=".pdf,.jpg,.jpeg,.png" class="sr-only" aria-label="${d.name}" ${aria('doc.' + d.id)}></label></div></div>
+        ${d.expiry && f ? `<div class="mt-2 max-w-xs"><label class="mb-1 block text-sm font-medium" for="f-exp-${d.id}">Expiry date *</label><input type="date" class="inp" id="f-exp-${d.id}" data-expiry="${d.id}" value="${esc(f.expiry)}" ${aria('exp.' + d.id)}>${err('exp.' + d.id)}</div>` : ''}${err('doc.' + d.id)}</li>`;
+    }).join('')}</ul></section>`,
+
+  () => {
+    const block = (title, i, rows) => `<section class="card mb-4"><div class="flex items-center justify-between"><h3 class="text-sm font-semibold">${title}</h3><button type="button" class="link" data-go="${i}">Edit<span class="sr-only"> ${title}</span></button></div>${Object.keys(validate(i)).length ? `<p class="mt-2 text-sm text-red-700">⚠ ${Object.keys(validate(i)).length} item(s) need fixing in this step.</p>` : ''}<dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">${rows.map(([k, v]) => `<div><dt class="text-slate-500">${k}</dt><dd class="break-words">${esc(v || '—')}</dd></div>`).join('')}</dl></section>`;
+    const flags = risks();
+    return dupBanner() + (flags.length ? notice('amber', `<strong>The approver will see these flags:</strong><ul class="mt-1 list-disc pl-5">${flags.map(f => `<li>${f}</li>`).join('')}</ul>`) : '') +
+      block('Company', 0, [['Legal name', data.legalName], ['Trading name', data.tradingName], ['Country', COUNTRIES[data.country]], ['Tax ID', data.taxId], ['Registration no.', data.regNo], ['Category', data.category], ['Address', [data.address, data.city, data.postcode].filter(Boolean).join(', ')], ['Website', data.website], ['Expected annual spend', data.annualSpend === '' ? '' : money(data.annualSpend)], ['Business need', data.reason]]) +
+      block('Contacts', 1, data.contacts.map(c => [c.role, [c.name, c.email, c.phone].filter(Boolean).join(' · ')])) +
+      block('Bank & payment', 2, [['Account holder', data.holder], ...(holderMismatch() ? [['Holder difference', data.holderReason]] : []), ['Bank', [data.bankName, COUNTRIES[data.bankCountry]].filter(Boolean).join(', ')], ['Account', mask(data.account)], ['SWIFT / BIC', data.swift.toUpperCase()], ['Currency', data.currency], ['Terms', data.terms], ['Method', data.method], ...(longTerms() ? [['Justification', data.termsReason]] : [])]) +
+      block('Documents', 3, DOCS.filter(d => d.req(data) || data.docs[d.id]).map(d => [d.name, data.docs[d.id] ? data.docs[d.id].name + (data.docs[d.id].expiry ? ' (expires ' + data.docs[d.id].expiry + ')' : '') : 'Missing'])) +
+      `<section class="card mb-4"><h3 class="mb-3 text-sm font-semibold">Approval route</h3><ol class="mb-4 space-y-1 text-sm">${approvers().map((a, n) => `<li>${n + 1}. <strong>${a[0]}</strong> — ${a[1]}</li>`).join('')}</ol><div class="grid gap-4">${field('note', 'Note to approvers', { area: 1 })}<div><label class="flex gap-2 text-sm"><input type="checkbox" id="f-declare" data-path="declare" class="mt-0.5 h-4 w-4 accent-indigo-700" ${data.declare ? 'checked' : ''} ${aria('declare')}><span>I verified the bank details with a known contact and I have no undeclared conflict of interest with this supplier.</span></label>${err('declare')}</div></div></section>`;
+  }
+];
+
+const mask = a => { const s = a.replace(/\s/g, ''); return s ? '•••• ' + s.slice(-4) : ''; };
+function risks() {
+  const r = [];
+  if (duplicate() && !duplicate().exact) r.push('Name is similar to ' + esc(duplicate().s.name) + '.');
+  if (holderMismatch()) r.push('Bank account holder differs from the legal name.');
+  if (data.bankCountry && data.country && data.bankCountry !== data.country) r.push('Bank is in a different country from the supplier.');
+  if (longTerms()) r.push('Non-standard payment terms: ' + data.terms + '.');
+  return r;
+}
+function approvers() {
+  const a = [['Purchasing manager — Priya Raman', 'all new suppliers'], ['Finance, vendor master — Daniel Okafor', 'bank and tax verification']];
+  if (Number(data.annualSpend) > 50000) a.push(['Finance Director — Helen Marsh', 'annual spend over $50,000']);
+  return a;
+}
+
+function renderSteps() {
+  $('#steps').innerHTML = STEPS.map((s, i) => {
+    const done = submitted || (i < 4 && !Object.keys(validate(i)).length);
+    return `<li class="shrink-0"><button type="button" data-go="${i}" ${submitted ? 'disabled' : ''} ${i === step && !submitted ? 'aria-current="step"' : ''} class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${i === step && !submitted ? 'bg-indigo-50 font-semibold text-indigo-900' : 'text-slate-600 hover:bg-slate-100'}"><span class="grid h-6 w-6 place-items-center rounded-full border text-xs ${done ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-400'}">${done ? '✓' : i + 1}</span><span class="whitespace-nowrap">${s}${done ? '<span class="sr-only"> (complete)</span>' : ''}</span></button></li>`;
+  }).join('');
+}
+
+function header() {
+  $('#title').textContent = data.legalName.trim() || 'New supplier onboarding';
+  const st = $('#status');
+  st.textContent = submitted ? 'Pending approval' : 'Draft';
+  st.className = 'rounded-full px-3 py-1 text-xs font-medium ' + (submitted ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700');
+  $('#saveBtn').hidden = !!submitted;
+  $('#resetBtn').textContent = submitted ? 'New supplier' : 'Discard';
+}
+
+function render() {
+  header(); renderSteps();
+  if (submitted) {
+    $('#form').innerHTML = `<section class="card"><h2 id="heading" tabindex="-1" class="text-lg font-semibold focus:outline-none">Submitted for approval</h2><p class="mt-2 text-sm text-slate-600">Request <strong>${submitted.ref}</strong> for ${esc(data.legalName)} was sent on ${submitted.at}. No purchase orders can be raised until it is approved.</p>
+      <ol class="mt-4 space-y-3 text-sm">${approvers().map((a, n) => `<li class="flex items-center justify-between gap-3 border-b border-slate-100 pb-2"><span><strong>${a[0]}</strong><br><span class="text-slate-500">${a[1]}</span></span><span class="shrink-0 rounded-full px-3 py-1 text-xs font-medium ${n ? 'bg-slate-100 text-slate-700' : 'bg-amber-100 text-amber-900'}">${n ? 'Waiting' : 'Reviewing now'}</span></li>`).join('')}</ol>
+      <button type="button" class="btn-s mt-5" data-withdraw>Withdraw and edit</button></section>`;
+    return;
+  }
+  $('#form').innerHTML = `<h2 id="heading" tabindex="-1" class="mb-1 text-base font-semibold focus:outline-none">Step ${step + 1} of 5: ${STEPS[step]}</h2><p class="mb-4 text-sm text-slate-500">Fields marked * are required. You can move between steps and finish later.</p>
+    <div id="summary">${Object.keys(errors).length ? notice('red', `<strong>${Object.keys(errors).length} item(s) need your attention.</strong> They are marked below.`) : ''}</div>${views[step]()}
+    <div class="sticky bottom-0 flex justify-between gap-2 border-t border-slate-200 bg-slate-50 py-3">
+      ${step ? `<button type="button" class="btn-s" data-go="${step - 1}">Back</button>` : '<span></span>'}
+      <button type="submit" class="btn-p">${step === 4 ? 'Submit for approval' : 'Continue'}</button></div>`;
+}
+
+function go(i) { step = i; errors = {}; save(); render(); window.scrollTo(0, 0); $('#heading').focus(); }
+function rerender() { const id = document.activeElement?.id; render(); if (id) document.getElementById(id)?.focus(); }
+function focusFirstError() { const el = $('[aria-invalid="true"]'); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); } }
+
+function ask(title, body, yes, onYes) {
+  $('#dlgTitle').textContent = title; $('#dlgBody').textContent = body; $('#dlgYes').textContent = yes;
+  $('#dlgYes').onclick = () => { $('#dlg').close(); onYes(); };
+  $('#dlg').showModal(); $('#dlgNo').focus();
+}
+$('#dlgNo').onclick = () => $('#dlg').close();
+
+$('#form').addEventListener('input', e => {
+  const t = e.target, path = t.dataset.path;
+  if (!path) return;
+  const parts = path.split('.'), last = parts.pop();
+  const obj = parts.reduce((o, p) => o[p], data);
+  obj[last] = t.type === 'checkbox' ? t.checked : t.value;
+  const k = path.replace(/^contacts/, 'c');
+  if (errors[k]) { delete errors[k]; t.removeAttribute('aria-invalid'); document.getElementById('e-' + k)?.remove(); if (!Object.keys(errors).length) $('#summary').innerHTML = ''; }
+  if (step === 0 && ['legalName', 'taxId', 'country'].includes(path)) { $('#dup').innerHTML = dupBanner(); header(); }
+  touch();
+});
+$('#form').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.doc) {
+    const f = t.files[0], id = t.dataset.doc;
+    if (!f) return;
+    delete errors['doc.' + id];
+    if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) errors['doc.' + id] = 'Use a PDF, JPG or PNG file.';
+    else if (f.size > 10 * 1024 * 1024) errors['doc.' + id] = 'File is larger than 10 MB.';
+    else data.docs[id] = { name: f.name, size: f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB', expiry: '' };
+    touch(); rerender(); return;
+  }
+  if (t.dataset.expiry) { data.docs[t.dataset.expiry].expiry = t.value; delete errors['exp.' + t.dataset.expiry]; touch(); renderSteps(); return; }
+  const p = t.dataset.path;
+  if (p === 'bankCountry' && !data.currency) data.currency = HOME_CUR[data.bankCountry] || '';
+  if (['holder', 'terms', 'bankCountry'].includes(p)) {
+    // Deferred so a Tab press lands before the conditional fields re-render.
+    setTimeout(rerender, 0);
+  } else renderSteps();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.go !== undefined) go(Number(b.dataset.go));
+  else if (b.dataset.add !== undefined) { data.contacts.push({ name: '', role: ROLES[1], email: '', phone: '' }); touch(); render(); $(`#f-c-${data.contacts.length - 1}-name`).focus(); }
+  else if (b.dataset.remove !== undefined) {
+    const n = Number(b.dataset.remove);
+    ask('Remove this contact?', (data.contacts[n].name || 'Contact ' + (n + 1)) + ' will be removed from this request.', 'Remove contact', () => { data.contacts.splice(n, 1); errors = {}; touch(); render(); $('#heading').focus(); });
+  }
+  else if (b.dataset.undoc) { const id = b.dataset.undoc; delete data.docs[id]; touch(); render(); $('#f-doc-' + id).focus(); }
+  else if (b.dataset.withdraw !== undefined) ask('Withdraw this request?', 'Approvers will stop their review. You will need to submit it again.', 'Withdraw', () => { submitted = null; data.declare = false; go(4); });
+});
+$('#form').addEventListener('submit', e => {
+  e.preventDefault();
+  errors = validate(step);
+  if (Object.keys(errors).length) { render(); focusFirstError(); return; }
+  if (step < 4) return go(step + 1);
+  for (let i = 0; i < 4; i++) {
+    const found = validate(i);
+    if (Object.keys(found).length) { go(i); errors = found; render(); focusFirstError(); return; }
+  }
+  ask('Submit for approval?', `${data.legalName} goes to ${approvers().length} approvers. You cannot edit it while it is under review unless you withdraw it.`, 'Submit', () => {
+    submitted = { ref: 'VR-' + new Date().getFullYear() + '-' + String(Math.floor(1000 + Math.random() * 9000)), at: new Date().toLocaleString() };
+    save(); render(); window.scrollTo(0, 0); $('#heading').focus();
+  });
+});
+$('#saveBtn').onclick = save;
+$('#resetBtn').onclick = () => {
+  const reset = () => { try { localStorage.removeItem(KEY); } catch (e) {} data = blank(); step = 0; errors = {}; submitted = null; dirty = false; $('#saved').textContent = 'Not saved yet'; render(); };
+  if (submitted) reset();
+  else ask('Discard this draft?', 'Everything entered for this supplier will be deleted. This cannot be undone.', 'Discard draft', reset);
+};
+window.addEventListener('beforeunload', e => { if (dirty) { save(); if (dirty) e.preventDefault(); } });
+render();
+</script>
+</body>
+</html>

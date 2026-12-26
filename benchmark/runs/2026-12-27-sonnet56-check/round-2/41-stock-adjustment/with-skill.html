@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock count SC-2026-0412 · Kestrel Supply Co.</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style type="text/tailwindcss">
+  .btn { @apply inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 hover:bg-slate-50; }
+  .btn-primary { @apply border-blue-700 bg-blue-700 text-white hover:bg-blue-800; }
+  .btn-danger { @apply border-red-700 bg-red-700 text-white hover:bg-red-800; }
+  .field { @apply h-8 rounded border border-slate-300 bg-white px-2 text-sm text-slate-900 placeholder:text-slate-500; }
+  .field[aria-invalid="true"] { @apply border-red-600 bg-red-50; }
+  .th { @apply sticky top-0 z-10 h-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2 text-left text-sm font-medium text-slate-600; }
+  .td { @apply h-10 whitespace-nowrap border-b border-slate-100 px-2 py-1; }
+  .num { @apply text-right tabular-nums; }
+  .badge { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium; }
+  .link { @apply font-medium text-blue-700 underline underline-offset-2; }
+  .tab { @apply h-10 whitespace-nowrap border-b-2 border-transparent px-3 text-sm font-medium text-slate-600 hover:text-slate-900; }
+  .tab[aria-pressed="true"] { @apply border-blue-700 text-blue-700; }
+</style>
+<style>
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 1px; }
+  tr, input, select { scroll-margin-top: 3rem; }
+  dialog::backdrop { background: rgb(15 23 42 / .45); }
+  @media (pointer: coarse) { .btn, .field { height: 40px; } }
+  #printSheet { display: none; }
+  @media print {
+    #app, #toast, dialog { display: none !important; }
+    #printSheet { display: block; font-size: 12px; }
+    #printSheet table { width: 100%; border-collapse: collapse; }
+    #printSheet th, #printSheet td { border: 1px solid #000; padding: 4px 6px; text-align: left; }
+    #printSheet thead { display: table-header-group; }
+    #printSheet tr { break-inside: avoid; }
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-sm text-slate-900">
+<div id="app">
+  <header class="border-b border-slate-200 bg-white">
+    <div class="mx-auto flex h-12 max-w-[1500px] items-center justify-between px-4">
+      <span class="font-semibold">Kestrel Supply Co. <span class="font-normal text-slate-600">· Inventory</span></span>
+      <span class="text-slate-600">Tomasz Werel · Warehouse clerk</span>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1500px] px-4 pt-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="text-xs text-slate-600">Inventory / Stock counts / SC-2026-0412</p>
+        <div class="mt-1 flex flex-wrap items-center gap-2">
+          <h1 class="text-xl font-semibold">Stock count SC-2026-0412</h1>
+          <span id="docStatus" class="badge bg-blue-50 text-blue-800">In progress</span>
+        </div>
+        <p class="mt-1 text-slate-600">Main warehouse, aisles A–D · Started 27 Dec 2026, 07:40 · Approver: Dana Okafor (Warehouse supervisor)</p>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" class="btn" id="printBtn"></button>
+        <button type="button" class="btn" id="exportBtn"></button>
+      </div>
+    </div>
+
+    <!-- loading -->
+    <section id="loading" class="mt-4 rounded-md border border-slate-200 bg-white p-3" role="status" aria-label="Loading count lines">
+      <div id="skeleton" class="animate-pulse space-y-2"></div>
+    </section>
+
+    <section id="loadError" class="mt-4 rounded-md border border-red-300 bg-red-50 p-6 text-center" role="alert" hidden>
+      <p class="font-medium text-red-800">Count SC-2026-0412 could not be loaded.</p>
+      <p class="mt-1 text-red-800">Check the Wi-Fi connection and try again. Counts already saved on this device are not affected.</p>
+      <button type="button" class="btn mt-3" id="retryBtn">Retry</button>
+    </section>
+
+    <section id="empty" class="mt-4 rounded-md border border-slate-200 bg-white p-10 text-center" hidden>
+      <div id="emptyIcon" class="flex justify-center text-slate-400"></div>
+      <p class="mt-2 font-medium">No items are assigned to this count yet</p>
+      <p class="mt-1 text-slate-600">Ask Dana Okafor to add bins to SC-2026-0412, then check again.</p>
+      <button type="button" class="btn btn-primary mt-3" id="checkBtn">Check again</button>
+    </section>
+
+    <section id="editor" hidden>
+      <div id="errorSummary" class="mt-4 rounded-md border border-red-300 bg-red-50 p-3" role="alert" tabindex="-1" hidden></div>
+
+      <p id="summary" class="mt-4 text-slate-600"></p>
+      <p class="text-slate-600">A line goes to the supervisor when its difference is worth more than £150, or is more than 10% of system quantity and worth more than £25. Other differences post when you submit.</p>
+
+      <div class="mt-3 rounded-md border border-slate-200 bg-white">
+        <div id="tabs" class="flex overflow-x-auto border-b border-slate-200 px-1" role="group" aria-label="Show lines"></div>
+        <div class="flex flex-wrap items-center gap-2 p-2">
+          <label for="q" class="sr-only">Search or scan SKU, name or bin</label>
+          <input id="q" type="search" class="field w-72" placeholder="Search or scan SKU, name, bin" autocomplete="off">
+          <label for="aisle" class="sr-only">Aisle</label>
+          <select id="aisle" class="field"><option value="">All aisles</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
+          <span id="chips" class="flex flex-wrap items-center gap-2"></span>
+          <span class="ml-auto text-xs text-slate-600">Enter or ↓ goes to the next count, ↑ to the previous one. Leave blank if not counted.</span>
+        </div>
+
+        <div id="bulkBar" class="flex flex-wrap items-center gap-2 border-t border-blue-200 bg-blue-50 px-3 py-2" hidden>
+          <span id="bulkCount" class="font-medium" role="status"></span>
+          <button type="button" class="link" id="selectAll"></button>
+          <label for="bulkReason" class="sr-only">Reason for selected lines</label>
+          <select id="bulkReason" class="field ml-2"></select>
+          <button type="button" class="btn" id="bulkApply">Apply reason</button>
+          <button type="button" class="btn" id="bulkMatch">Count as matching</button>
+          <button type="button" class="btn" id="bulkClear">Clear counts</button>
+          <button type="button" class="link ml-auto" id="bulkNone">Deselect</button>
+        </div>
+
+        <div id="scroller" class="max-h-[calc(100vh-15rem)] min-h-[20rem] overflow-auto border-t border-slate-200">
+          <table class="w-full border-separate border-spacing-0">
+            <caption class="sr-only">Count lines for SC-2026-0412</caption>
+            <thead><tr id="head"></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div id="noResults" class="p-10 text-center" hidden>
+            <p class="font-medium">No lines match these filters</p>
+            <button type="button" class="btn mt-3" id="clearNo">Clear filters</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2">
+          <span id="range" class="text-slate-600" role="status"></span>
+          <div class="flex items-center gap-2">
+            <label for="perPage" class="text-slate-600">Rows per page</label>
+            <select id="perPage" class="field"><option>25</option><option>50</option><option>100</option></select>
+            <button type="button" class="btn" id="prev">Previous</button>
+            <button type="button" class="btn" id="next">Next</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="my-4 max-w-2xl">
+        <label for="supNote" class="block font-medium">Note to supervisor <span id="supReq" class="font-normal text-slate-600"></span></label>
+        <textarea id="supNote" rows="3" maxlength="500" class="mt-1 w-full rounded border border-slate-300 bg-white p-2 aria-[invalid=true]:border-red-600" placeholder="Pallet in B-02 had water damage; photos are with goods-in."></textarea>
+      </div>
+
+      <div id="submitError" class="mb-3 rounded-md border border-red-300 bg-red-50 p-3 text-red-800" role="alert" hidden></div>
+
+      <div class="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white px-4 py-3">
+        <span id="saveState" class="text-slate-600" role="status"></span>
+        <span id="barTotals" class="font-medium tabular-nums"></span>
+        <button type="button" class="btn ml-auto" id="discard">Discard entries</button>
+        <button type="button" class="btn btn-primary" id="submit">Review and submit</button>
+      </div>
+    </section>
+
+    <section id="done" class="my-4" hidden></section>
+  </main>
+</div>
+
+<dialog id="dlg" class="w-[min(760px,94vw)] rounded-lg p-0 shadow-xl" aria-labelledby="dlgTitle">
+  <div class="p-4">
+    <h2 id="dlgTitle" class="text-base font-semibold"></h2>
+    <div id="dlgBody" class="mt-2"></div>
+  </div>
+  <div class="flex justify-end gap-2 border-t border-slate-200 p-3">
+    <button type="button" class="btn" id="dlgCancel">Cancel</button>
+    <button type="button" class="btn" id="dlgOk"></button>
+  </div>
+</dialog>
+
+<div id="toast" class="fixed bottom-20 right-4 z-30 flex items-center gap-3 rounded-md border border-slate-300 bg-white px-4 py-3 shadow-lg" hidden>
+  <span id="toastMsg" role="status"></span>
+  <button type="button" class="link" id="undo">Undo</button>
+  <button type="button" class="link" id="toastClose">Dismiss</button>
+</div>
+<div id="printSheet"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = new Intl.NumberFormat('en-GB', {style:'currency', currency:'GBP'});
+const signedMoney = new Intl.NumberFormat('en-GB', {style:'currency', currency:'GBP', signDisplay:'exceptZero'});
+const qty = new Intl.NumberFormat('en-GB', {maximumFractionDigits:2});
+const signedQty = new Intl.NumberFormat('en-GB', {maximumFractionDigits:2, signDisplay:'exceptZero'});
+const stamp = d => new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'}).format(new Date(d));
+const clock = () => new Intl.DateTimeFormat('en-GB', {hour:'2-digit', minute:'2-digit'}).format(new Date());
+
+const icon = (d, size = 16) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  print: '<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v7H6z"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',
+  note: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  noteFull: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 8h8M8 12h5"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>'
+};
+
+/* dir: -1 only shortages, 1 only surpluses, 0 either */
+const REASONS = [
+  ['damaged','Damaged',-1], ['expired','Expired',-1], ['loss','Missing or suspected loss',-1],
+  ['found','Found stock',1], ['receiving','Receiving error',0], ['picking','Picking error',0],
+  ['previous','Earlier count was wrong',0], ['uom','Unit of measure mix-up',0], ['other','Other (add a note)',0]
+];
+const reasonName = k => (REASONS.find(r => r[0] === k) || ['', ''])[1];
+
+/* ---------- data ---------- */
+const CATALOG = [
+  ['Fasteners','FS',['Hex bolt M8 x 40 zinc','Hex bolt M10 x 60 zinc','Coach screw 8 x 75','Nyloc nut M8','Flat washer M10','Drywall screw 3.5 x 35','Wood screw 5 x 50','Threaded rod M12 1 m','Frame fixing 10 x 100','Rivet 4.8 x 12'],['box','box','box','box','box','box','box','each','box','box'],[7.4,11.2,9.8,6.1,4.3,5.9,6.7,3.45,14.6,8.2]],
+  ['Electrical','EL',['Twin and earth cable 2.5 mm²','Flex cable 3-core 1.5 mm²','LED batten 1200 mm','Double socket, white','Consumer unit 10-way','Cable gland M20','Conduit 20 mm, 3 m','MCB 32 A type B'],['m','m','each','each','each','box','each','each'],[1.28,0.94,18.5,4.2,86,12.4,2.85,5.6]],
+  ['Safety','SF',['Safety glasses, clear','Hi-vis vest, yellow L','Nitrile gloves L','Hard hat, white','Ear defenders 30 dB','FFP3 respirator','First aid kit, 20 person'],['each','each','box','each','each','box','each'],[2.1,3.75,8.9,7.4,13.2,32,24.5]],
+  ['Adhesives','AD',['Silicone sealant 300 ml','PU foam 750 ml','Contact adhesive 5 L','Threadlocker 50 ml','Duct tape 50 mm x 50 m','Two-part epoxy 1 kg'],['each','each','each','each','each','kg'],[3.6,6.8,38,11.9,4.15,21.4]],
+  ['Power tools','PT',['Cordless drill 18 V','Impact driver 18 V','Battery 18 V 5 Ah','Angle grinder 115 mm','SDS drill bit set','Cutting disc 115 mm'],['each','each','each','each','each','box'],[112,128,64,58,27.5,16.8]]
+];
+const ITEMS = [];
+(() => {
+  let n = 0;
+  for (let round = 0; round < 2; round++) CATALOG.forEach(([cat, code, names, units, costs]) => names.forEach((name, i) => {
+    if (round === 1 && i % 2) return;
+    ITEMS.push({
+      sku: `${code}-${1000 + i * 7 + round * 500}`,
+      name: round ? `${name}, trade pack` : name,
+      unit: units[i], cost: round ? +(costs[i] * 3.6).toFixed(2) : costs[i],
+      system: units[i] === 'm' ? 180 + (n * 13) % 220 : units[i] === 'kg' ? 12.5 + n % 9 : 4 + (n * 17) % (costs[i] > 40 ? 14 : 90)
+    });
+    n++;
+  }));
+  ITEMS.forEach((it, i) => {
+    const aisle = 'ABCD'[Math.floor(i * 4 / ITEMS.length)];
+    it.id = i;
+    it.bin = `${aisle}-${String(1 + Math.floor((i % 15) / 3)).padStart(2, '0')}-${String(1 + i % 3).padStart(2, '0')}`;
+  });
+  ITEMS.sort((a, b) => a.bin.localeCompare(b.bin) || a.sku.localeCompare(b.sku)).forEach((it, i) => it.id = i);
+})();
+
+const KEY = 'kestrel-count-SC-2026-0412';
+const params = new URLSearchParams(location.search);
+let store;
+function seed() {
+  const entries = {};
+  ITEMS.slice(0, 18).forEach(it => entries[it.sku] = {count: String(it.system), reason:'', note:''});
+  const set = (i, delta, reason, note = '') => entries[ITEMS[i].sku] = {count: String(Math.max(0, +(ITEMS[i].system + delta).toFixed(2))), reason, note};
+  set(2, -1, 'damaged'); set(6, 2, 'receiving'); set(9, -12, ''); set(13, -3, 'picking');
+  return {entries, supNote:'', submitted:null};
+}
+try { if (params.has('reset')) localStorage.removeItem(KEY); store = JSON.parse(localStorage.getItem(KEY)); } catch { store = null; }
+if (!store || !store.entries) store = seed();
+
+let unsaved = false;
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store));
+    unsaved = false;
+    $('saveState').textContent = `Saved on this device ${clock()}`;
+  } catch {
+    unsaved = true;
+    $('saveState').textContent = 'Unsaved changes: this browser cannot store them. Submit before closing.';
+  }
+}
+addEventListener('beforeunload', e => { if (unsaved) e.preventDefault(); });
+
+const entry = it => store.entries[it.sku] || (store.entries[it.sku] = {count:'', reason:'', note:''});
+
+/* Everything shown about a line comes from here. */
+function calc(it) {
+  const e = entry(it), raw = e.count.trim().replace(',', '.');
+  const r = {counted:null, diff:0, value:0, approval:false, error:'', field:'count'};
+  if (raw === '') { r.kind = 'blank'; return r; }
+  const n = Number(raw);
+  if (!/^\d+(\.\d+)?$|^\.\d+$/.test(raw)) r.error = 'Enter a number, 0 or more';
+  else if ((it.unit === 'each' || it.unit === 'box') && !Number.isInteger(n)) r.error = 'Whole number only';
+  else if (n > 100000) r.error = 'Too large, check entry';
+  if (r.error) { r.kind = 'bad'; return r; }
+  r.counted = n;
+  r.diff = +(n - it.system).toFixed(2);
+  r.value = Math.round(r.diff * it.cost * 100) / 100;
+  if (!r.diff) { r.kind = 'match'; return r; }
+  const abs = Math.abs(r.value);
+  r.approval = abs > 150 || (abs > 25 && (it.system === 0 || Math.abs(r.diff) / it.system > 0.10));
+  r.kind = 'diff';
+  const reason = REASONS.find(x => x[0] === e.reason);
+  if (!reason) { r.error = 'Choose a reason'; r.field = 'reason'; }
+  else if (reason[2] && Math.sign(r.diff) !== reason[2]) { r.error = 'Reason does not fit'; r.field = 'reason'; }
+  else if (e.reason === 'other' && !e.note.trim()) { r.error = 'Add a note'; r.field = 'note'; }
+  return r;
+}
+function badge(r) {
+  const b = (cls, t) => `<span class="badge ${cls}">${t}</span>`;
+  if (r.kind === 'blank') return b('bg-slate-100 text-slate-700', 'Not counted');
+  if (r.kind === 'bad') return b('bg-red-50 text-red-800', r.error);
+  if (r.kind === 'match') return b('bg-green-50 text-green-800', 'Matched');
+  if (r.error) return b('bg-red-50 text-red-800', r.error);
+  return r.approval ? b('bg-amber-50 text-amber-800', 'Needs approval') : b('bg-blue-50 text-blue-800', 'Posts on submit');
+}
+
+/* ---------- view ---------- */
+const view = {tab:'all', q:'', aisle:'', page:1, per:25, sort:'bin', dir:1, selected:new Set(), showErrors:false};
+const TABS = [
+  ['all','All', () => true], ['blank','Not counted', r => r.kind === 'blank'], ['diff','Differences', r => r.kind === 'diff'],
+  ['approval','Needs approval', r => r.approval], ['fix','To fix', r => !!r.error], ['match','Matched', r => r.kind === 'match']
+];
+const COLS = [
+  ['bin','Bin'], ['sku','SKU'], ['name','Name'], ['unit','Unit'], ['cost','Unit cost',1], ['system','System',1],
+  ['counted','Counted',1], ['diff','Difference',1], ['value','Value',1], ['reason','Reason'], ['note','Note'], ['status','Status']
+];
+const sortKey = it => {
+  if (['diff','value','counted'].includes(view.sort)) { const r = calc(it); return r.counted === null ? -Infinity : r[view.sort]; }
+  return it[view.sort];
+};
+function filtered() {
+  const test = TABS.find(t => t[0] === view.tab)[2], q = view.q.trim().toLowerCase();
+  return ITEMS.filter(it => test(calc(it)) && (!view.aisle || it.bin[0] === view.aisle) && (!q || `${it.sku} ${it.name} ${it.bin}`.toLowerCase().includes(q)))
+    .sort((a, b) => { const x = sortKey(a), y = sortKey(b); return (typeof x === 'string' ? x.localeCompare(y) : x === y ? 0 : x > y ? 1 : -1) * view.dir || a.id - b.id; });
+}
+let shown = [], matches = [];
+
+function renderHead() {
+  $('head').innerHTML = `<th class="th w-10"><label class="flex h-6 w-6 items-center justify-center"><input type="checkbox" id="checkPage" aria-label="Select all lines on this page"></label></th>` +
+    COLS.map(([k, label, num]) => ['reason','note','status'].includes(k) ? `<th class="th">${label}</th>` :
+      `<th class="th ${num ? 'num' : ''}" aria-sort="${view.sort === k ? (view.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-sort="${k}" class="inline-flex items-center gap-1 ${num ? 'flex-row-reverse text-right' : ''}">${label}<span aria-hidden="true" class="w-2">${view.sort === k ? (view.dir > 0 ? '↑' : '↓') : ''}</span></button></th>`).join('');
+}
+const reasonOptions = (sel, diff) => '<option value="">Choose reason…</option>' +
+  REASONS.filter(r => r[0] === sel || !r[2] || !diff || Math.sign(diff) === r[2]).map(r => `<option value="${r[0]}" ${r[0] === sel ? 'selected' : ''}>${r[1]}</option>`).join('');
+
+function rowHtml(it) {
+  const e = entry(it);
+  return `<tr data-id="${it.id}">
+    <td class="td"><label class="flex h-6 w-6 items-center justify-center"><input type="checkbox" data-sel aria-label="Select ${it.sku}" ${view.selected.has(it.id) ? 'checked' : ''}></label></td>
+    <td class="td tabular-nums">${it.bin}</td><td class="td font-medium">${it.sku}</td>
+    <td class="td max-w-[15rem] truncate" title="${esc(it.name)}">${esc(it.name)}</td>
+    <td class="td">${it.unit}</td><td class="td num">${money.format(it.cost)}</td><td class="td num">${qty.format(it.system)}</td>
+    <td class="td num"><input class="field w-20 text-right tabular-nums" data-f="count" inputmode="decimal" autocomplete="off" value="${esc(e.count)}" aria-label="Counted quantity, ${it.sku} ${esc(it.name)}"></td>
+    <td class="td num" data-c="diff"></td><td class="td num" data-c="value"></td>
+    <td class="td"><select class="field w-44" data-f="reason" aria-label="Reason, ${it.sku}"></select></td>
+    <td class="td"><button type="button" class="btn w-8 px-0" data-note></button></td>
+    <td class="td" data-c="status"></td></tr>`;
+}
+/* Updates a row in place so the focused field is never replaced. */
+function paintRow(tr) {
+  const it = ITEMS[tr.dataset.id], e = entry(it), r = calc(it);
+  const cell = k => tr.querySelector(`[data-c="${k}"]`);
+  cell('diff').textContent = r.counted === null ? '—' : signedQty.format(r.diff);
+  cell('value').textContent = r.counted === null ? '—' : signedMoney.format(r.value);
+  cell('diff').classList.toggle('text-red-700', r.diff < 0);
+  cell('value').classList.toggle('text-red-700', r.value < 0);
+  const status = r.kind === 'bad' || (r.error && view.showErrors) || r.kind !== 'diff' ? badge(r)
+    : r.error ? `<span class="badge bg-amber-50 text-amber-800">${r.error}</span>` : badge(r);
+  cell('status').innerHTML = status;
+  const sel = tr.querySelector('[data-f="reason"]');
+  const opts = reasonOptions(e.reason, r.diff);
+  if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+  sel.value = e.reason;
+  sel.disabled = r.kind !== 'diff';
+  sel.setAttribute('aria-invalid', view.showErrors && r.error && r.field === 'reason');
+  tr.querySelector('[data-f="count"]').setAttribute('aria-invalid', r.kind === 'bad');
+  const note = tr.querySelector('[data-note]');
+  note.innerHTML = icon(e.note ? I.noteFull : I.note);
+  note.setAttribute('aria-label', `${e.note ? 'Edit' : 'Add'} note for ${it.sku}`);
+  note.title = e.note || 'Add note';
+  note.classList.toggle('text-blue-700', !!e.note);
+  tr.classList.toggle('bg-blue-50', view.selected.has(it.id));
+}
+function totals() {
+  const all = ITEMS.map(calc);
+  const c = f => all.filter(f);
+  const counted = c(r => r.counted !== null), diffs = c(r => r.kind === 'diff'), appr = c(r => r.approval);
+  const sum = a => a.reduce((s, r) => s + r.value, 0);
+  return {all, counted, diffs, appr, post: diffs.filter(r => !r.approval), net: sum(diffs),
+    short: sum(diffs.filter(r => r.value < 0)), over: sum(diffs.filter(r => r.value > 0))};
+}
+function paintSummary() {
+  const t = totals();
+  $('summary').innerHTML = `<span class="font-medium text-slate-900 tabular-nums">${t.counted.length} of ${ITEMS.length} counted</span> · ${t.diffs.length} differences · shortages ${money.format(t.short)} · surpluses ${signedMoney.format(t.over)}`;
+  $('tabs').innerHTML = TABS.map(([k, label, f]) => `<button type="button" class="tab" data-tab="${k}" aria-pressed="${view.tab === k}">${label} <span class="tabular-nums">${t.all.filter(f).length}</span></button>`).join('');
+  $('barTotals').textContent = `Net ${signedMoney.format(t.net)} · ${t.appr.length} for approval`;
+  $('supReq').textContent = t.appr.length ? '* required, because lines need approval' : '(optional)';
+  if (view.showErrors) paintErrors();
+}
+function paintBulk() {
+  const n = view.selected.size;
+  $('bulkBar').hidden = !n;
+  $('bulkCount').textContent = `${n} selected`;
+  $('selectAll').hidden = n >= matches.length;
+  $('selectAll').textContent = `Select all ${matches.length} matching`;
+  const on = shown.filter(it => view.selected.has(it.id)).length, box = $('checkPage');
+  box.checked = !!shown.length && on === shown.length;
+  box.indeterminate = on > 0 && on < shown.length;
+}
+function render() {
+  matches = filtered();
+  const pages = Math.max(1, Math.ceil(matches.length / view.per));
+  view.page = Math.min(view.page, pages);
+  const start = (view.page - 1) * view.per;
+  shown = matches.slice(start, start + view.per);
+  renderHead();
+  $('rows').innerHTML = shown.map(rowHtml).join('');
+  [...$('rows').children].forEach(paintRow);
+  $('noResults').hidden = !!matches.length;
+  $('range').textContent = matches.length ? `${start + 1}–${start + shown.length} of ${matches.length} lines` : '0 lines';
+  $('prev').setAttribute('aria-disabled', view.page === 1);
+  $('next').setAttribute('aria-disabled', view.page === pages);
+  [$('prev'), $('next')].forEach(b => b.classList.toggle('opacity-50', b.getAttribute('aria-disabled') === 'true'));
+  const chips = [];
+  if (view.q) chips.push(['q', `Search: ${view.q}`]);
+  if (view.aisle) chips.push(['aisle', `Aisle ${view.aisle}`]);
+  $('chips').innerHTML = chips.map(([k, l]) => `<button type="button" class="badge border border-slate-300 bg-white" data-chip="${k}" aria-label="Remove filter ${esc(l)}">${esc(l)} ✕</button>`).join('') +
+    (chips.length ? '<button type="button" class="link" data-chip="all">Clear all</button>' : '');
+  paintSummary(); paintBulk();
+}
+function refilter() { view.page = 1; view.selected.clear(); render(); $('scroller').scrollTop = 0; }
+function clearFilters() { view.q = view.aisle = ''; view.tab = 'all'; $('q').value = $('aisle').value = ''; refilter(); $('q').focus(); }
+
+/* ---------- validation ---------- */
+function problems() {
+  const t = totals(), list = [];
+  ITEMS.forEach(it => { const r = calc(it); if (r.error) list.push({it, field:r.field, text:`${it.bin} ${it.sku}: ${r.error.toLowerCase()}`}); });
+  if (!t.counted.length && !list.length) list.push({el:'q', text:'Count at least one line before submitting'});
+  if (t.appr.length && !store.supNote.trim()) list.push({el:'supNote', text:'Add a note to the supervisor'});
+  return list;
+}
+function paintErrors() {
+  const list = problems();
+  $('errorSummary').hidden = !list.length;
+  $('supNote').setAttribute('aria-invalid', list.some(p => p.el === 'supNote'));
+  $('errorSummary').innerHTML = `<p class="font-medium text-red-800">Fix ${list.length} ${list.length === 1 ? 'thing' : 'things'} before submitting</p><ul class="mt-1 max-h-32 overflow-auto">${list.map(p =>
+    `<li><button type="button" class="text-red-800 underline" data-go="${p.el || p.it.id}" data-field="${p.field || ''}">${esc(p.text)}</button></li>`).join('')}</ul>`;
+}
+function goTo(id, field) {
+  if (!matches.some(it => it.id === id)) { view.q = view.aisle = ''; view.tab = 'all'; $('q').value = $('aisle').value = ''; view.selected.clear(); matches = filtered(); }
+  view.page = Math.floor(matches.findIndex(it => it.id === id) / view.per) + 1;
+  render();
+  const tr = $('rows').querySelector(`tr[data-id="${id}"]`);
+  const el = tr.querySelector(field === 'note' ? '[data-note]' : `[data-f="${field || 'count'}"]`);
+  el.focus(); el.scrollIntoView({block:'center'});
+  if (el.select && el.tagName === 'INPUT') el.select();
+}
+
+/* ---------- dialog and toast ---------- */
+let dlgAction = null;
+function ask({title, body, ok, cls = 'btn-primary', run, focus}) {
+  $('dlgTitle').textContent = title;
+  $('dlgBody').innerHTML = body;
+  $('dlgOk').textContent = ok;
+  $('dlgOk').className = `btn ${cls}`;
+  $('dlgOk').removeAttribute('aria-disabled');
+  dlgAction = run;
+  $('dlg').showModal();
+  (focus ? $(focus) : $('dlgCancel')).focus();
+}
+$('dlgCancel').onclick = () => $('dlg').close();
+$('dlgOk').onclick = () => { if (dlgAction && dlgAction() !== false) $('dlg').close(); };
+
+let undoData = null, toastTimer;
+function toast(msg, snapshot) {
+  undoData = snapshot || null;
+  $('toastMsg').textContent = msg;
+  $('undo').hidden = !snapshot;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, snapshot ? 12000 : 5000);
+}
+$('toastClose').onclick = () => $('toast').hidden = true;
+$('undo').onclick = () => { store.entries = JSON.parse(undoData); save(); render(); $('toast').hidden = true; $('q').focus(); };
+
+/* ---------- editing ---------- */
+$('rows').addEventListener('input', ev => {
+  const f = ev.target.dataset.f; if (!f) return;
+  const tr = ev.target.closest('tr'), e = entry(ITEMS[tr.dataset.id]);
+  e[f] = ev.target.value;
+  if (f === 'count') {
+    const r = calc(ITEMS[tr.dataset.id]), reason = REASONS.find(x => x[0] === e.reason);
+    if (r.kind === 'match' || (reason && reason[2] && r.diff && Math.sign(r.diff) !== reason[2])) e.reason = '';
+  }
+  save(); paintRow(tr); paintSummary();
+});
+$('rows').addEventListener('keydown', ev => {
+  if (ev.target.dataset.f !== 'count' || !['Enter','ArrowDown','ArrowUp'].includes(ev.key)) return;
+  ev.preventDefault();
+  const step = ev.key === 'ArrowUp' || (ev.key === 'Enter' && ev.shiftKey) ? -1 : 1;
+  const i = shown.findIndex(it => it.id == ev.target.closest('tr').dataset.id) + step;
+  const next = matches[(view.page - 1) * view.per + i];
+  if (next) goTo(next.id, 'count');
+});
+$('rows').addEventListener('focusin', ev => { if (ev.target.dataset.f === 'count') ev.target.select(); });
+$('rows').addEventListener('change', ev => {
+  if (!ev.target.matches('[data-sel]')) return;
+  const tr = ev.target.closest('tr'), id = +tr.dataset.id;
+  ev.target.checked ? view.selected.add(id) : view.selected.delete(id);
+  paintRow(tr); paintBulk();
+});
+$('rows').addEventListener('click', ev => {
+  const btn = ev.target.closest('[data-note]'); if (!btn) return;
+  const tr = btn.closest('tr'), it = ITEMS[tr.dataset.id];
+  ask({title:`Note for ${it.sku}`, ok:'Save note', focus:'noteText',
+    body:`<p class="text-slate-600">${esc(it.name)} · bin ${it.bin}</p><label for="noteText" class="mt-3 block font-medium">Note</label><textarea id="noteText" rows="3" maxlength="300" class="mt-1 w-full rounded border border-slate-300 p-2">${esc(entry(it).note)}</textarea>`,
+    run: () => { entry(it).note = $('noteText').value.trim(); save(); paintRow(tr); paintSummary(); }});
+});
+$('head').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-sort]'); if (!b) return;
+  const k = b.dataset.sort;
+  view.dir = view.sort === k ? -view.dir : 1; view.sort = k; view.page = 1; render();
+  $('head').querySelector(`[data-sort="${k}"]`).focus();
+});
+$('head').addEventListener('change', ev => {
+  if (ev.target.id !== 'checkPage') return;
+  shown.forEach(it => ev.target.checked ? view.selected.add(it.id) : view.selected.delete(it.id));
+  [...$('rows').children].forEach(tr => { tr.querySelector('[data-sel]').checked = ev.target.checked; paintRow(tr); });
+  paintBulk();
+});
+$('tabs').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-tab]'); if (!b) return;
+  view.tab = b.dataset.tab; refilter();
+  $('tabs').querySelector(`[data-tab="${view.tab}"]`).focus();
+});
+$('q').addEventListener('input', () => { view.q = $('q').value; refilter(); });
+$('q').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return;
+  ev.preventDefault();
+  const q = view.q.trim().toLowerCase(), hit = matches.find(it => it.sku.toLowerCase() === q) || (matches.length === 1 && matches[0]);
+  if (hit) goTo(hit.id, 'count');
+});
+$('aisle').onchange = () => { view.aisle = $('aisle').value; refilter(); };
+$('chips').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-chip]'); if (!b) return;
+  const k = b.dataset.chip;
+  if (k === 'all' || k === 'q') view.q = $('q').value = '';
+  if (k === 'all' || k === 'aisle') view.aisle = $('aisle').value = '';
+  refilter(); $('q').focus();
+});
+$('clearNo').onclick = clearFilters;
+$('perPage').onchange = () => { view.per = +$('perPage').value; view.page = 1; render(); };
+$('prev').onclick = () => { if (view.page > 1) { view.page--; render(); $('scroller').scrollTop = 0; } };
+$('next').onclick = () => { if (view.page * view.per < matches.length) { view.page++; render(); $('scroller').scrollTop = 0; } };
+
+/* ---------- bulk ---------- */
+const selectedItems = () => ITEMS.filter(it => view.selected.has(it.id));
+$('bulkReason').innerHTML = reasonOptions('', 0);
+$('selectAll').onclick = () => { matches.forEach(it => view.selected.add(it.id)); render(); $('bulkReason').focus(); };
+$('bulkNone').onclick = () => { view.selected.clear(); render(); $('q').focus(); };
+$('bulkApply').onclick = () => {
+  const key = $('bulkReason').value;
+  if (!key) { toast('Choose a reason first'); $('bulkReason').focus(); return; }
+  const dir = REASONS.find(r => r[0] === key)[2], before = JSON.stringify(store.entries);
+  let done = 0;
+  selectedItems().forEach(it => { const r = calc(it); if (r.kind === 'diff' && (!dir || Math.sign(r.diff) === dir)) { entry(it).reason = key; done++; } });
+  const skipped = view.selected.size - done;
+  save(); render();
+  toast(`${reasonName(key)} set on ${done} lines${skipped ? `, ${skipped} skipped (no difference, or reason does not fit)` : ''}`, before);
+};
+$('bulkMatch').onclick = () => {
+  const items = selectedItems().filter(it => entry(it).count.trim() === '');
+  if (!items.length) return toast('All selected lines already have a count');
+  ask({title:`Count ${items.length} lines as matching the system?`, ok:'Count as matching',
+    body:`<p>Only do this if you have checked the bins. The system quantity is entered as your count on ${items.length} blank lines. Lines you already counted are not changed.</p>`,
+    run: () => { const before = JSON.stringify(store.entries); items.forEach(it => entry(it).count = String(it.system)); save(); render(); toast(`${items.length} lines counted as matching`, before); }});
+};
+$('bulkClear').onclick = () => {
+  const items = selectedItems();
+  ask({title:`Clear counts on ${items.length} lines?`, ok:'Clear counts', cls:'btn-danger',
+    body:'<p>Counted quantities, reasons and notes on these lines are removed. The lines go back to Not counted.</p>',
+    run: () => { const before = JSON.stringify(store.entries); items.forEach(it => delete store.entries[it.sku]); save(); view.selected.clear(); render(); toast(`Cleared ${items.length} lines`, before); }});
+};
+$('discard').onclick = () => ask({title:'Discard all entries for SC-2026-0412?', ok:'Discard entries', cls:'btn-danger',
+  body:`<p>${totals().counted.length} counted lines, their reasons and notes, and the supervisor note are removed from this device.</p>`,
+  run: () => { store = {entries:{}, supNote:'', submitted:null}; view.showErrors = false; $('errorSummary').hidden = true; $('supNote').value = ''; $('supNote').removeAttribute('aria-invalid'); save(); refilter(); toast('Entries for SC-2026-0412 discarded'); }});
+
+$('supNote').addEventListener('input', () => { store.supNote = $('supNote').value; save(); if (view.showErrors) paintErrors(); });
+$('errorSummary').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-go]'); if (!b) return;
+  if (isNaN(b.dataset.go)) { $(b.dataset.go).focus(); $(b.dataset.go).scrollIntoView({block:'center'}); }
+  else goTo(+b.dataset.go, b.dataset.field);
+});
+
+/* ---------- submit ---------- */
+function lineTable(items, caption) {
+  if (!items.length) return '';
+  return `<h3 class="mt-4 font-semibold">${caption} (${items.length})</h3><div class="mt-1 max-h-48 overflow-auto rounded border border-slate-200"><table class="w-full"><thead class="bg-slate-50 text-slate-600"><tr><th class="px-2 py-2 text-left font-medium">SKU</th><th class="px-2 text-left font-medium">Bin</th><th class="px-2 text-right font-medium">System</th><th class="px-2 text-right font-medium">Counted</th><th class="px-2 text-right font-medium">Value</th><th class="px-2 text-left font-medium">Reason</th></tr></thead><tbody>${items.map(l =>
+    `<tr class="border-t border-slate-100 whitespace-nowrap"><td class="px-2 py-2">${l.sku}</td><td class="px-2">${l.bin}</td><td class="num px-2">${qty.format(l.system)}</td><td class="num px-2">${qty.format(l.counted)}</td><td class="num px-2">${signedMoney.format(l.value)}</td><td class="px-2" title="${esc(l.note)}">${esc(reasonName(l.reason))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+$('submit').onclick = () => {
+  $('submitError').hidden = true;
+  view.showErrors = true;
+  const list = problems();
+  render();
+  if (list.length) {
+    const p = list[0];
+    if (p.el) { $(p.el).focus(); $(p.el).scrollIntoView({block:'center'}); } else goTo(p.it.id, p.field);
+    return;
+  }
+  const lines = ITEMS.filter(it => calc(it).counted !== null).map(it => { const r = calc(it), e = entry(it);
+    return {sku:it.sku, bin:it.bin, system:it.system, counted:r.counted, diff:r.diff, value:r.value, approval:r.approval, reason:e.reason, note:e.note}; });
+  const post = lines.filter(l => l.diff && !l.approval), appr = lines.filter(l => l.approval), blank = ITEMS.length - lines.length;
+  const net = post.reduce((s, l) => s + l.value, 0), held = appr.reduce((s, l) => s + l.value, 0);
+  ask({title:'Submit stock count SC-2026-0412?', ok:'Submit count',
+    body:`<p><strong>${lines.length} lines counted.</strong> ${post.length} adjustments post now (net ${signedMoney.format(net)}). ${appr.length} go to Dana Okafor for approval (net ${signedMoney.format(held)}) and stock on those lines does not change until approved.</p>
+      ${blank ? `<p class="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-amber-800">${blank} lines are not counted. Their stock stays as it is.</p>` : ''}
+      ${lineTable(appr, 'For approval')}${lineTable(post, 'Posting now')}
+      <p class="mt-3 text-slate-600">You cannot edit the count after submitting.</p>`,
+    run: () => {
+      if (!navigator.onLine) {
+        $('submitError').textContent = 'The count was not submitted because this device is offline. Your entries are kept. Reconnect, then submit again.';
+        $('submitError').hidden = false;
+        return true;
+      }
+      store.submitted = {at: Date.now(), lines, blank, supNote: store.supNote.trim()};
+      save(); showDone(); toast('Stock count SC-2026-0412 submitted');
+    }});
+};
+function showDone() {
+  const s = store.submitted, post = s.lines.filter(l => l.diff && !l.approval), appr = s.lines.filter(l => l.approval);
+  $('editor').hidden = true; $('done').hidden = false;
+  $('docStatus').textContent = appr.length ? 'Pending approval' : 'Completed';
+  $('docStatus').className = `badge ${appr.length ? 'bg-blue-50 text-blue-800' : 'bg-green-50 text-green-800'}`;
+  $('done').innerHTML = `<div class="rounded-md border border-slate-200 bg-white p-4">
+    <h2 id="doneTitle" tabindex="-1" class="text-base font-semibold">SC-2026-0412 submitted</h2>
+    <p class="mt-1">${appr.length ? `Waiting for Dana Okafor (Warehouse supervisor) to decide on ${appr.length} lines. Stock on those lines is unchanged until then.` : 'No line needed approval.'} ${post.length} adjustments posted. ${s.blank} lines not counted.</p>
+    ${s.supNote ? `<p class="mt-2 text-slate-600">Your note: ${esc(s.supNote)}</p>` : ''}
+    ${lineTable(appr, 'Waiting for approval')}${lineTable(post, 'Posted')}
+    <h3 class="mt-4 font-semibold">Activity</h3>
+    <ul class="mt-1 text-slate-600"><li>${stamp(s.at)} · Tomasz Werel submitted ${s.lines.length} counted lines</li><li>27 Dec 2026, 07:40 · Tomasz Werel started the count</li></ul>
+  </div>`;
+  setTimeout(() => $('doneTitle').focus());
+}
+
+/* ---------- export and print ---------- */
+function exportCsv() {
+  const cell = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s) && isNaN(Number(s))) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const sent = store.submitted && new Map(store.submitted.lines.map(l => [l.sku, l]));
+  const rows = [['Bin','SKU','Name','Unit','Unit cost GBP','System quantity','Counted quantity','Difference','Value difference GBP','Reason','Note','Status']];
+  ITEMS.forEach(it => {
+    const r = calc(it), e = entry(it), done = sent && sent.get(it.sku);
+    const status = r.kind === 'blank' ? 'Not counted' : r.error ? r.error : r.kind === 'match' ? 'Matched' : r.approval ? (done ? 'Pending approval' : 'Needs approval') : done ? 'Posted' : 'Posts on submit';
+    rows.push([it.bin, it.sku, it.name, it.unit, it.cost.toFixed(2), it.system, r.counted ?? '', r.counted === null ? '' : r.diff, r.counted === null ? '' : r.value.toFixed(2), reasonName(e.reason), e.note, status]);
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = 'SC-2026-0412.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast(`Exported ${ITEMS.length} lines to SC-2026-0412.csv`);
+}
+/* The printed sheet leaves out system quantities so the count stays blind. */
+addEventListener('beforeprint', () => {
+  const list = [...(store.submitted || $('editor').hidden ? ITEMS : matches)].sort((a, b) => a.bin.localeCompare(b.bin));
+  $('printSheet').innerHTML = `<h1>Kestrel Supply Co. · Count sheet SC-2026-0412</h1><p>${list.length} lines · printed ${stamp(Date.now())} · Counter: ______________</p>
+    <table><thead><tr><th>Bin</th><th>SKU</th><th>Name</th><th>Unit</th><th style="width:90px">Counted</th><th style="width:160px">Remarks</th></tr></thead><tbody>${list.map(it => `<tr><td>${it.bin}</td><td>${it.sku}</td><td>${esc(it.name)}</td><td>${it.unit}</td><td></td><td></td></tr>`).join('')}</tbody></table>`;
+});
+
+/* ---------- load ---------- */
+$('printBtn').innerHTML = icon(I.print) + 'Print count sheet';
+$('exportBtn').innerHTML = icon(I.download) + 'Export CSV';
+$('emptyIcon').innerHTML = icon(I.box, 36);
+$('printBtn').onclick = () => print();
+$('exportBtn').onclick = exportCsv;
+$('skeleton').innerHTML = Array.from({length:10}, () => '<div class="h-8 rounded bg-slate-100"></div>').join('');
+
+function load(state) {
+  ['loading','loadError','empty','editor','done'].forEach(id => $(id).hidden = id !== 'loading');
+  const headerActions = on => [$('printBtn'), $('exportBtn')].forEach(b => b.hidden = !on);
+  headerActions(false);
+  if (state === 'loading') return;
+  setTimeout(() => {
+    $('loading').hidden = true;
+    if (state === 'error') { $('loadError').hidden = false; return; }
+    if (state === 'empty') { $('empty').hidden = false; return; }
+    headerActions(true);
+    if (store.submitted) return showDone();
+    $('editor').hidden = false;
+    $('supNote').value = store.supNote;
+    $('saveState').textContent = 'Entries are saved on this device as you type';
+    render();
+  }, 400);
+}
+$('retryBtn').onclick = $('checkBtn').onclick = () => { history.replaceState(null, '', location.pathname); load(null); };
+load(params.get('state'));
+</script>
+</body>
+</html>

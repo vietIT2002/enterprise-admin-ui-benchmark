@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders · ERP</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-sm text-slate-900 antialiased">
+<main class="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight">Orders</h1>
+      <p id="summary" class="mt-1 text-slate-600" aria-live="polite"></p>
+    </div>
+    <button id="exportAll" type="button" class="rounded-md border border-slate-300 bg-white px-3 py-2 font-medium hover:bg-slate-100 disabled:opacity-40">Export results (CSV)</button>
+  </header>
+
+  <nav id="tabs" class="flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Filter by status"></nav>
+
+  <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6" aria-label="Filters">
+    <label class="block lg:col-span-2"><span class="mb-1 block text-xs font-medium text-slate-600">Search</span>
+      <input id="q" type="search" placeholder="Order number or customer" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2"></label>
+    <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Payment</span>
+      <select id="payment" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2"></select></label>
+    <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Owner</span>
+      <select id="owner" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2"></select></label>
+    <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Created from</span>
+      <input id="from" type="date" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2"></label>
+    <label class="block"><span class="mb-1 block text-xs font-medium text-slate-600">Created to</span>
+      <input id="to" type="date" class="w-full rounded-md border border-slate-300 bg-white px-3 py-2"></label>
+  </section>
+  <button id="clear" type="button" class="hidden font-medium text-blue-700 hover:underline">Clear all filters</button>
+
+  <div id="bulk" class="sticky top-0 z-10 hidden flex-wrap items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3" role="region" aria-label="Bulk actions">
+    <span id="selInfo" class="font-medium" aria-live="polite"></span>
+    <button id="selAll" type="button" class="font-medium text-blue-700 hover:underline"></button>
+    <button id="selNone" type="button" class="text-slate-600 hover:underline">Clear selection</button>
+    <div id="actions" class="ml-auto flex flex-wrap gap-2"></div>
+  </div>
+
+  <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <table class="w-full min-w-[60rem] text-left">
+      <thead class="border-b border-slate-200 bg-slate-100 text-xs text-slate-600"><tr id="head"></tr></thead>
+      <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+    </table>
+  </div>
+
+  <footer class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-4">
+      <span id="range" class="text-slate-600" aria-live="polite"></span>
+      <label class="text-slate-600">Rows per page
+        <select id="size" class="ml-1 rounded-md border border-slate-300 bg-white px-2 py-1"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
+    </div>
+    <nav id="pager" class="flex flex-wrap gap-1" aria-label="Pagination"></nav>
+  </footer>
+</main>
+
+<div id="toast" class="fixed bottom-4 left-1/2 z-20 hidden w-max max-w-[92vw] -translate-x-1/2 items-center gap-4 rounded-lg bg-slate-900 px-4 py-3 text-white shadow-lg">
+  <span id="toastText" role="status"></span>
+  <button id="undo" type="button" class="font-semibold text-blue-300 hover:underline">Undo</button>
+  <button id="dismiss" type="button" class="text-slate-300 hover:text-white" aria-label="Dismiss">&times;</button>
+</div>
+
+<dialog id="confirm" class="w-full max-w-md rounded-lg p-5 shadow-xl backdrop:bg-slate-900/50">
+  <form method="dialog">
+    <h2 id="confirmTitle" class="text-lg font-semibold"></h2>
+    <p id="confirmText" class="mt-2 text-slate-600"></p>
+    <div class="mt-5 flex justify-end gap-2">
+      <button value="no" autofocus class="rounded-md border border-slate-300 px-3 py-2 font-medium">Keep orders</button>
+      <button value="yes" class="rounded-md bg-red-600 px-3 py-2 font-medium text-white hover:bg-red-700">Cancel orders</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="orders.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  if (!Array.isArray(window.ORDERS)) {
+    $('summary').textContent = 'Could not load orders.js. Put it in the same folder as this page and reload.';
+    return;
+  }
+  const orders = window.ORDERS.map(o => ({ ...o }));
+  const STATUSES = ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+  const PAYMENTS = ['Paid', 'Unpaid', 'Partial', 'Refunded'];
+  const ACTIONS = [
+    { label: 'Confirm', from: ['Pending'], to: 'Confirmed' },
+    { label: 'Mark shipped', from: ['Confirmed'], to: 'Shipped' },
+    { label: 'Mark delivered', from: ['Shipped'], to: 'Delivered' },
+    { label: 'Cancel', from: ['Pending', 'Confirmed'], to: 'Cancelled', danger: true }
+  ];
+  const COLS = [
+    { key: 'id', label: 'Order' }, { key: 'customer', label: 'Customer' },
+    { key: 'createdAt', label: 'Created' }, { key: 'status', label: 'Status' },
+    { key: 'payment', label: 'Payment' }, { key: 'items', label: 'Items', right: true },
+    { key: 'total', label: 'Total', right: true }, { key: 'owner', label: 'Owner' }
+  ];
+  const BADGE = {
+    Pending: 'bg-amber-100 text-amber-800', Confirmed: 'bg-blue-100 text-blue-800',
+    Shipped: 'bg-violet-100 text-violet-800', Delivered: 'bg-emerald-100 text-emerald-800',
+    Cancelled: 'bg-slate-200 text-slate-700', Paid: 'bg-emerald-100 text-emerald-800',
+    Unpaid: 'bg-red-100 text-red-800', Partial: 'bg-amber-100 text-amber-800',
+    Refunded: 'bg-slate-200 text-slate-700'
+  };
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const dateFmt = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plural = n => `${n} order${n === 1 ? '' : 's'}`;
+  // Calendar day in the viewer's time zone, matching the date shown in the table.
+  const dayKey = iso => {
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const FIELDS = ['q', 'payment', 'owner', 'from', 'to'];
+  const state = { q: '', status: '', payment: '', owner: '', from: '', to: '', sort: 'createdAt', dir: -1, page: 1, size: 25 };
+  const selected = new Set();
+  let undoData = null;
+
+  const options = (values, all) => `<option value="">${all}</option>` + values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  const owners = [...new Set(orders.map(o => o.owner))].sort();
+  $('payment').innerHTML = options(PAYMENTS, 'All payments');
+  $('owner').innerHTML = options(owners, 'All owners');
+
+  // Filters, sort and page live in the URL hash so a view survives reload and can be bookmarked.
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    for (const k of [...FIELDS, 'status']) state[k] = p.get(k) || '';
+    if (!STATUSES.includes(state.status)) state.status = '';
+    if (!PAYMENTS.includes(state.payment)) state.payment = '';
+    if (!owners.includes(state.owner)) state.owner = '';
+    state.sort = COLS.some(c => c.key === p.get('sort')) ? p.get('sort') : 'createdAt';
+    state.dir = p.get('dir') === '1' ? 1 : -1;
+    state.page = Math.max(1, parseInt(p.get('page'), 10) || 1);
+    state.size = [10, 25, 50, 100].includes(Number(p.get('size'))) ? Number(p.get('size')) : 25;
+    FIELDS.forEach(k => { $(k).value = state[k]; });
+    $('size').value = state.size;
+  }
+  function writeHash() {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(state)) if (v !== '') p.set(k, v);
+    try { history.replaceState(null, '', '#' + p); } catch (e) { /* not essential */ }
+  }
+
+  // ignoreStatus is used for the tab counts.
+  function matches(o, ignoreStatus) {
+    const q = state.q.trim().toLowerCase();
+    const day = dayKey(o.createdAt);
+    return (ignoreStatus || !state.status || o.status === state.status)
+      && (!state.payment || o.payment === state.payment)
+      && (!state.owner || o.owner === state.owner)
+      && (!state.from || day >= state.from)
+      && (!state.to || day <= state.to)
+      && (!q || o.id.toLowerCase().includes(q) || o.customer.toLowerCase().includes(q));
+  }
+  function results() {
+    const k = state.sort;
+    return orders.filter(o => matches(o)).sort((a, b) => {
+      const c = typeof a[k] === 'number' ? a[k] - b[k]
+        : k === 'status' ? STATUSES.indexOf(a[k]) - STATUSES.indexOf(b[k])
+        : String(a[k]).localeCompare(String(b[k]), 'en', { numeric: true });
+      return c * state.dir || b.id.localeCompare(a.id, 'en', { numeric: true });
+    });
+  }
+
+  function render() {
+    const focusKey = document.activeElement?.dataset?.focus;
+    const list = results();
+    const pages = Math.max(1, Math.ceil(list.length / state.size));
+    state.page = Math.min(state.page, pages);
+    const start = (state.page - 1) * state.size;
+    const rows = list.slice(start, start + state.size);
+    const filtered = Boolean(state.status || FIELDS.some(k => state[k]));
+    const sum = list.reduce((s, o) => s + Math.round(o.total * 100), 0) / 100;
+
+    $('summary').textContent = `${filtered ? `${list.length} of ${plural(orders.length)}` : plural(orders.length)} · ${money.format(sum)} total value`;
+    $('clear').classList.toggle('hidden', !filtered);
+    $('exportAll').disabled = !list.length;
+
+    const base = orders.filter(o => matches(o, true));
+    $('tabs').innerHTML = ['', ...STATUSES].map(s => {
+      const on = state.status === s;
+      const n = s ? base.filter(o => o.status === s).length : base.length;
+      return `<button type="button" data-status="${s}" data-focus="tab-${s}" aria-pressed="${on}" class="whitespace-nowrap border-b-2 px-3 py-2 font-medium ${on ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-600 hover:text-slate-900'}">${s || 'All'} <span class="ml-1 rounded-full bg-slate-200 px-2 text-xs text-slate-700">${n}</span></button>`;
+    }).join('');
+
+    const onPage = rows.filter(o => selected.has(o.id)).length;
+    $('head').innerHTML = `<th scope="col" class="w-10 px-3 py-2"><input id="pageCheck" data-focus="pageCheck" type="checkbox" class="h-4 w-4" aria-label="Select all orders on this page" ${rows.length && onPage === rows.length ? 'checked' : ''} ${rows.length ? '' : 'disabled'}></th>` + COLS.map(c => {
+      const on = state.sort === c.key;
+      return `<th scope="col" class="px-3 py-2 ${c.right ? 'text-right' : ''}" aria-sort="${on ? (state.dir === 1 ? 'ascending' : 'descending') : 'none'}"><button type="button" data-sort="${c.key}" data-focus="sort-${c.key}" class="font-semibold hover:text-slate-900">${c.label} <span aria-hidden="true">${on ? (state.dir === 1 ? '↑' : '↓') : ''}</span></button></th>`;
+    }).join('');
+    $('pageCheck').indeterminate = onPage > 0 && onPage < rows.length;
+
+    const badge = v => `<span class="inline-block rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[v] || ''}">${esc(v)}</span>`;
+    $('rows').innerHTML = rows.length ? rows.map(o => `<tr class="${selected.has(o.id) ? 'bg-blue-50' : 'hover:bg-slate-50'}">
+      <td class="px-3 py-2"><input type="checkbox" class="h-4 w-4" data-id="${esc(o.id)}" data-focus="row-${esc(o.id)}" aria-label="Select order ${esc(o.id)}" ${selected.has(o.id) ? 'checked' : ''}></td>
+      <th scope="row" class="whitespace-nowrap px-3 py-2 font-medium">${esc(o.id)}</th>
+      <td class="px-3 py-2">${esc(o.customer)}</td>
+      <td class="whitespace-nowrap px-3 py-2 text-slate-600">${dateFmt.format(new Date(o.createdAt))}</td>
+      <td class="px-3 py-2">${badge(o.status)}</td>
+      <td class="px-3 py-2">${badge(o.payment)}</td>
+      <td class="px-3 py-2 text-right tabular-nums">${o.items}</td>
+      <td class="px-3 py-2 text-right tabular-nums">${money.format(o.total)}</td>
+      <td class="whitespace-nowrap px-3 py-2 text-slate-600">${esc(o.owner)}</td>
+    </tr>`).join('') : `<tr><td colspan="${COLS.length + 1}" class="px-3 py-12 text-center text-slate-600">No orders match these filters.<br><button type="button" data-clear class="mt-2 font-medium text-blue-700 hover:underline">Clear all filters</button></td></tr>`;
+
+    $('range').textContent = list.length ? `${start + 1}–${start + rows.length} of ${list.length}` : '0 results';
+
+    const nums = [...new Set([1, state.page - 1, state.page, state.page + 1, pages])].filter(n => n >= 1 && n <= pages).sort((a, b) => a - b);
+    const btn = (page, label, key, off, current) => `<button type="button" data-page="${page}" data-focus="${key}" ${off ? 'disabled' : ''} ${current ? 'aria-current="page"' : ''} class="min-w-[2.25rem] rounded-md border px-3 py-1.5 disabled:opacity-40 ${current ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white hover:bg-slate-100'}">${label}</button>`;
+    $('pager').innerHTML = btn(state.page - 1, 'Previous', 'prev', state.page === 1)
+      + nums.map((n, i) => (i && n - nums[i - 1] > 1 ? '<span class="px-1 py-1.5 text-slate-500">…</span>' : '') + btn(n, n, 'page-' + n, false, n === state.page)).join('')
+      + btn(state.page + 1, 'Next', 'next', state.page === pages);
+
+    $('bulk').classList.toggle('hidden', !selected.size);
+    $('bulk').classList.toggle('flex', selected.size > 0);
+    const chosen = orders.filter(o => selected.has(o.id));
+    $('selInfo').textContent = `${plural(chosen.length)} selected · ${money.format(chosen.reduce((s, o) => s + o.total, 0))}`;
+    $('selAll').textContent = `Select all ${list.length} results`;
+    $('selAll').classList.toggle('hidden', list.every(o => selected.has(o.id)));
+    $('actions').innerHTML = ACTIONS.map((a, i) => {
+      const n = chosen.filter(o => a.from.includes(o.status)).length;
+      return `<button type="button" data-action="${i}" data-focus="action-${i}" ${n ? '' : 'disabled'} title="Applies to ${a.from.join(' or ')} orders" class="rounded-md border px-3 py-1.5 font-medium disabled:cursor-not-allowed disabled:opacity-40 ${a.danger ? 'border-red-300 bg-white text-red-700 hover:bg-red-50' : 'border-slate-300 bg-white hover:bg-slate-100'}">${a.label} (${n})</button>`;
+    }).join('') + '<button type="button" id="exportSel" class="rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-100">Export selected</button>';
+
+    if (focusKey) document.querySelector(`[data-focus="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
+    writeHash();
+  }
+
+  // A filter change clears the selection so a bulk action never touches hidden orders.
+  function filterChanged() {
+    selected.clear();
+    state.page = 1;
+    render();
+  }
+  function clearFilters() {
+    for (const k of [...FIELDS, 'status']) state[k] = '';
+    FIELDS.forEach(k => { $(k).value = ''; });
+    filterChanged();
+    $('q').focus();
+  }
+
+  function toast(text, canUndo) {
+    $('toastText').textContent = text;
+    $('undo').classList.toggle('hidden', !canUndo);
+    $('toast').classList.replace('hidden', 'flex');
+  }
+  function apply(action, targets, skipped) {
+    undoData = targets.map(o => [o, o.status]);
+    targets.forEach(o => { o.status = action.to; });
+    selected.clear();
+    render();
+    toast(`${plural(targets.length)} set to ${action.to}${skipped ? `, ${skipped} skipped` : ''}.`, true);
+  }
+  function run(action) {
+    const chosen = orders.filter(o => selected.has(o.id));
+    const targets = chosen.filter(o => action.from.includes(o.status));
+    if (!targets.length) return;
+    const skipped = chosen.length - targets.length;
+    if (!action.danger) return apply(action, targets, skipped);
+    const paid = targets.filter(o => o.payment === 'Paid' || o.payment === 'Partial').length;
+    $('confirmTitle').textContent = `Cancel ${plural(targets.length)}?`;
+    $('confirmText').textContent = [
+      skipped ? `${plural(skipped)} in the selection cannot be cancelled and will not change.` : '',
+      paid ? `${plural(paid)} to be cancelled already received payment. Payment status will not change, so check refunds separately.` : ''
+    ].filter(Boolean).join(' ') || 'Their status will change to Cancelled.';
+    const dialog = $('confirm');
+    dialog.returnValue = '';
+    dialog.onclose = () => { if (dialog.returnValue === 'yes') apply(action, targets, skipped); };
+    dialog.showModal();
+  }
+
+  function exportCsv(list) {
+    const cell = v => {
+      let s = String(v);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheets reading text as a formula
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const keys = COLS.map(c => c.key);
+    const csv = [COLS.map(c => c.label), ...list.map(o => keys.map(k => o[k]))].map(r => r.map(cell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'orders.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    undoData = null;
+    toast(`Exported ${plural(list.length)}.`, false);
+  }
+
+  FIELDS.forEach(k => $(k).addEventListener('input', e => { state[k] = e.target.value; filterChanged(); }));
+  $('size').addEventListener('change', e => { state.size = Number(e.target.value); state.page = 1; render(); });
+
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.id === 'pageCheck') {
+      $('rows').querySelectorAll('[data-id]').forEach(box => t.checked ? selected.add(box.dataset.id) : selected.delete(box.dataset.id));
+      render();
+    } else if (t.dataset.id) {
+      t.checked ? selected.add(t.dataset.id) : selected.delete(t.dataset.id);
+      render();
+    }
+  });
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.status !== undefined) { state.status = d.status; filterChanged(); }
+    else if (d.sort) {
+      state.dir = state.sort === d.sort ? -state.dir : (['createdAt', 'total', 'items'].includes(d.sort) ? -1 : 1);
+      state.sort = d.sort;
+      state.page = 1;
+      render();
+    }
+    else if (d.page) { state.page = Number(d.page); render(); }
+    else if (d.action) run(ACTIONS[d.action]);
+    else if (d.clear !== undefined || b.id === 'clear') clearFilters();
+    else if (b.id === 'selAll') { results().forEach(o => selected.add(o.id)); render(); }
+    else if (b.id === 'selNone') { selected.clear(); render(); }
+    else if (b.id === 'exportSel') exportCsv(results().filter(o => selected.has(o.id)));
+    else if (b.id === 'exportAll') exportCsv(results());
+    else if (b.id === 'undo' && undoData) {
+      undoData.forEach(([o, status]) => { o.status = status; });
+      undoData = null;
+      selected.clear();
+      render();
+      toast('Change undone.', false);
+    }
+    else if (b.id === 'dismiss') $('toast').classList.replace('flex', 'hidden');
+  });
+
+  window.addEventListener('hashchange', () => { readHash(); selected.clear(); render(); });
+  readHash();
+  render();
+})();
+</script>
+</body>
+</html>

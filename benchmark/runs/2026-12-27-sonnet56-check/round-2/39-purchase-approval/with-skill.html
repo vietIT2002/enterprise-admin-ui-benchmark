@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR-2026-0412 · Purchase requests · Northwind ERP</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden]{display:none !important}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  dialog::backdrop{background:rgb(15 23 42 / .45)}
+  :focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+  @media print{ .no-print{display:none !important} body{background:#fff} thead{display:table-header-group} tr{break-inside:avoid} }
+</style>
+</head>
+<body class="bg-slate-50 text-sm text-slate-900">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:p-2">Skip to content</a>
+<div class="flex min-h-screen">
+  <nav aria-label="Main" class="no-print hidden w-56 shrink-0 border-r border-slate-200 bg-white p-3 lg:block">
+    <p class="px-2 py-2 font-semibold">Northwind ERP</p>
+    <p class="mt-3 px-2 py-1 text-xs font-medium text-slate-600">Procurement</p>
+    <ul id="nav" class="space-y-0.5"></ul>
+  </nav>
+  <div class="min-w-0 flex-1">
+    <header class="no-print flex h-12 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-6">
+      <span class="font-medium lg:invisible">Northwind ERP</span>
+      <span class="text-slate-600">Priya Raman · Operations manager</span>
+    </header>
+    <main id="main" class="mx-auto max-w-6xl p-4 lg:p-6"></main>
+  </div>
+</div>
+
+<div id="toast" role="status" class="fixed bottom-4 right-4 z-50 max-w-sm"></div>
+<div id="live" role="status" class="sr-only"></div>
+
+<dialog id="approveDlg" aria-labelledby="approveTitle" class="w-[28rem] max-w-[calc(100vw-2rem)] rounded-lg p-0 shadow-xl">
+  <form id="approveForm" class="p-4" novalidate>
+    <h2 id="approveTitle" class="text-base font-semibold">Approve purchase request PR-2026-0412?</h2>
+    <p id="approveSummary" class="mt-2 text-slate-600"></p>
+    <label for="approveNote" class="mt-4 block text-sm font-medium">Comment (optional)</label>
+    <textarea id="approveNote" rows="3" class="mt-1 block w-full rounded border border-slate-300 p-2"></textarea>
+    <p class="err mt-3 text-red-700" role="alert"></p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" data-close class="h-8 rounded border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50">Cancel</button>
+      <button type="submit" class="inline-flex h-8 items-center gap-2 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800">Approve request</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="rejectDlg" aria-labelledby="rejectTitle" class="w-[28rem] max-w-[calc(100vw-2rem)] rounded-lg p-0 shadow-xl">
+  <form id="rejectForm" class="p-4" novalidate>
+    <h2 id="rejectTitle" class="text-base font-semibold">Reject purchase request PR-2026-0412?</h2>
+    <p class="mt-2 text-slate-600">The request closes as Rejected and Daniel Okafor sees your reason. It is not sent to Finance.</p>
+    <label for="rejectReason" class="mt-4 block text-sm font-medium">Reason *</label>
+    <textarea id="rejectReason" rows="4" aria-required="true" aria-describedby="reasonErr" class="mt-1 block w-full rounded border border-slate-300 p-2"></textarea>
+    <p id="reasonErr" class="mt-1 text-red-700" role="alert"></p>
+    <p class="err mt-3 text-red-700" role="alert"></p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" data-close class="h-8 rounded border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50">Cancel</button>
+      <button type="submit" class="inline-flex h-8 items-center gap-2 rounded bg-red-700 px-3 font-medium text-white hover:bg-red-800">Reject request</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fileDlg" aria-labelledby="fileTitle" class="w-[34rem] max-w-[calc(100vw-2rem)] rounded-lg p-0 shadow-xl">
+  <div class="p-4">
+    <h2 id="fileTitle" class="break-all text-base font-semibold"></h2>
+    <div id="fileBody" class="mt-3 space-y-1 rounded border border-slate-200 bg-slate-50 p-4"></div>
+    <div class="mt-4 flex justify-end"><button type="button" data-close class="h-8 rounded border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50">Close</button></div>
+  </div>
+</dialog>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = v => new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'}).format(v);
+const TODAY = '2026-12-27';
+const date = iso => iso.slice(0,10).split('-').reverse().join('/');
+const dateTime = iso => date(iso) + ' ' + iso.slice(11,16);
+const daysFromToday = iso => Math.round((Date.parse(iso.slice(0,10)) - Date.parse(TODAY)) / 864e5);
+const relative = iso => { const d = daysFromToday(iso), n = Math.abs(d) + (Math.abs(d) === 1 ? ' day' : ' days'); return d === 0 ? 'today' : d > 0 ? 'in ' + n : n + ' ago'; };
+const now = () => { const d = new Date(), p = n => String(n).padStart(2,'0'); return `${TODAY}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+const ICONS = {
+  check:'<path d="M20 6 9 17l-5-5"/>', x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  print:'<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>',
+  eye:'<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', okc:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  xc:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>', circle:'<circle cx="12" cy="12" r="10"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>',
+  msg:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/>',
+  alert:'<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3ZM12 9v4M12 17h.01"/>',
+  retry:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'
+};
+const icon = (n, c = 'h-4 w-4') => `<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+
+const TONES = {info:['bg-blue-50 text-blue-800','clock'], success:['bg-green-50 text-green-800','okc'], danger:['bg-red-50 text-red-800','xc'], neutral:['bg-slate-100 text-slate-700','circle'], warning:['bg-amber-50 text-amber-800','alert']};
+const badge = (text, tone) => `<span class="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-medium ${TONES[tone][0]}">${icon(TONES[tone][1],'h-3.5 w-3.5')}${esc(text)}</span>`;
+
+const me = {name:'Priya Raman', role:'Operations manager'};
+const pr = {
+  id:'PR-2026-0412', title:'Equipment for four new dispatch coordinators', requester:'Daniel Okafor', requesterRole:'Dispatch team lead',
+  email:'daniel.okafor@northwind.example', department:'Operations', costCentre:'OPS-210 Dispatch',
+  submitted:'2026-12-23T10:14', neededBy:'2027-01-08', deliverTo:'Rotterdam office, 2nd floor', approver:'Priya Raman', vatRate:0.08,
+  justification:'Four dispatch coordinators start on 11/01/2027 to cover the new night shift. We have no spare laptops or workstations: the last two spares went to the returns team in November. Equipment has to arrive by 08/01/2027 so IT can set it up before the first day.',
+  lines:[
+    {item:'ThinkPad T14 Gen 5 laptop, 16 GB', code:'IT-LT-0142', supplier:'Brightline Systems', qty:4, price:1389},
+    {item:'Dell P2725H 27-inch monitor', code:'IT-MN-0087', supplier:'Brightline Systems', qty:8, price:268},
+    {item:'USB-C docking station', code:'IT-AC-0311', supplier:'Brightline Systems', qty:4, price:189},
+    {item:'Wireless keyboard and mouse set', code:'IT-AC-0120', supplier:'Brightline Systems', qty:4, price:74},
+    {item:'Ergonomic task chair', code:'FF-CH-0045', supplier:'Haven Office Supply', qty:4, price:315}
+  ],
+  budget:{name:'Operations equipment, FY2026/27', period:'01/04/2026 – 31/03/2027', total:60000, spent:31240, committed:9850},
+  files:[
+    {name:'brightline-quote-Q-8841.pdf', size:'214 KB', by:'Daniel Okafor', at:'2026-12-23T10:09', text:['Brightline Systems, quote Q-8841','Laptops, monitors, docks, keyboard and mouse sets','Net total: $8,752.00 (VAT not included)','Valid until 15/01/2027','Delivery: 5 working days after order']},
+    {name:'haven-quote-55120.pdf', size:'96 KB', by:'Daniel Okafor', at:'2026-12-23T10:11', text:['Haven Office Supply, quote 55120','4 ergonomic task chairs at $315.00','Net total: $1,260.00 (VAT not included)','Valid until 31/01/2027','Delivery: 3 working days after order']},
+    {name:'night-shift-hiring-plan.pdf', size:'1.2 MB', by:'Daniel Okafor', at:'2026-12-23T10:12', text:['Night shift hiring plan','4 dispatch coordinators','Start date: 11/01/2027','Location: Rotterdam office, 2nd floor']}
+  ],
+  comments:[
+    {by:'Elena Visser', role:'IT support', at:'2026-12-23T14:32', text:'Checked the stock room: no spare laptops or docks. I need the hardware three working days before the start date.'},
+    {by:'Daniel Okafor', role:'Requester', at:'2026-12-24T09:05', text:'Brightline confirmed 5 working days for delivery if the order goes out by 30/12/2026.'}
+  ]
+};
+const subtotal = pr.lines.reduce((s,l) => s + l.qty*l.price, 0);
+const vat = Math.round(subtotal*pr.vatRate*100)/100;
+const total = subtotal + vat;
+const available = pr.budget.total - pr.budget.spent - pr.budget.committed;
+
+const params = new URLSearchParams(location.search);
+const mode = params.get('state');
+const KEY = 'eaui-' + pr.id;
+let store = {decision:null, comments:[]};
+try { store = JSON.parse(sessionStorage.getItem(KEY)) || store; } catch {}
+const persist = () => { try { sessionStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
+
+$('#nav').innerHTML = [['Purchase requests','/purchase-requests',1],['Purchase orders','/purchase-orders'],['Suppliers','/suppliers'],['Budgets','/budgets']]
+  .map(([n,h,on]) => `<li><a href="${h}" ${on?'aria-current="page"':''} class="block rounded px-2 py-1.5 ${on?'bg-slate-100 font-medium text-blue-700':'text-slate-700 hover:bg-slate-50'}">${n}</a></li>`).join('');
+
+const crumbs = `<nav aria-label="Breadcrumb" class="no-print text-slate-600"><a class="text-blue-700 hover:underline" href="/purchase-requests">Purchase requests</a> <span aria-hidden="true">/</span> <span aria-current="page">${pr.id}</span></nav>`;
+const card = (id, title, body, aside = '') => `<section aria-labelledby="${id}" class="rounded-md border border-slate-200 bg-white"><div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5"><h2 id="${id}" class="font-semibold">${title}</h2>${aside}</div>${body}</section>`;
+const dl = rows => `<dl class="space-y-2">${rows.map(([k,v,c='']) => `<div class="flex justify-between gap-3 ${c}"><dt class="text-slate-600">${k}</dt><dd class="text-right tabular-nums">${v}</dd></div>`).join('')}</dl>`;
+const btn = 'inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50';
+
+function statusBadge(){ const d = store.decision; return !d ? badge('In approval','info') : d.type === 'reject' ? badge('Rejected','danger') : badge('In approval','info'); }
+
+function actionArea(){
+  const d = store.decision;
+  if (d) {
+    const ok = d.type === 'approve';
+    return `<div id="outcome" tabindex="-1" class="mt-4 rounded border p-3 ${ok?'border-green-200 bg-green-50':'border-red-200 bg-red-50'}">
+      <p class="font-medium">${ok?'Approved by you':'Rejected by you'} on ${dateTime(d.at)}${ok?'. Now with Marcus Lindqvist (Finance manager).':'.'}</p>
+      <p class="mt-1 text-slate-700">${ok ? (d.note ? 'Your comment: '+esc(d.note) : 'A purchase order can be raised after Finance approves.') : 'Reason: '+esc(d.note)}</p>
+      <p class="mt-1"><a class="text-blue-700 hover:underline" href="/purchase-requests?status=waiting-for-me">Back to requests waiting for you</a></p></div>`;
+  }
+  if (pr.approver !== me.name) return `<p class="mt-4 text-slate-700">Waiting for ${esc(pr.approver)} (department manager).</p>`;
+  return '';
+}
+
+function headerHtml(){
+  const canAct = !store.decision && pr.approver === me.name;
+  return `<div class="mt-3 rounded-md border border-slate-200 bg-white p-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2"><h1 class="text-xl font-semibold">${pr.id}</h1>${statusBadge()}</div>
+        <p class="mt-1 text-base">${esc(pr.title)}</p>
+        <p class="mt-1 text-slate-600">Requested by <a class="text-blue-700 hover:underline" href="mailto:${pr.email}">${pr.requester}</a> (${pr.requesterRole}) on ${date(pr.submitted)} · ${relative(pr.submitted)}</p>
+      </div>
+      <div class="no-print flex items-center gap-2">
+        ${canAct ? `<button type="button" id="rejectBtn" class="${btn} text-red-700">${icon('x')}Reject</button>
+        <button type="button" id="approveBtn" class="inline-flex h-8 items-center gap-1.5 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800">${icon('check')}Approve</button>` : ''}
+        <div class="relative">
+          <button type="button" id="moreBtn" aria-label="More actions for ${pr.id}" aria-haspopup="true" aria-expanded="false" class="${btn} w-8 justify-center !px-0">${icon('more')}</button>
+          <div id="moreMenu" hidden class="absolute right-0 z-20 mt-1 w-40 rounded-md border border-slate-200 bg-white p-1 shadow-lg">
+            <button type="button" id="printBtn" class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-slate-100">${icon('print')}Print</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3 md:grid-cols-4">
+      <div><dt class="text-xs text-slate-600">Total incl. VAT</dt><dd class="text-base font-semibold tabular-nums">${money(total)}</dd></div>
+      <div><dt class="text-xs text-slate-600">Needed by</dt><dd class="font-medium">${date(pr.neededBy)} · ${relative(pr.neededBy)}</dd></div>
+      <div><dt class="text-xs text-slate-600">Cost centre</dt><dd class="font-medium">${pr.costCentre}</dd></div>
+      <div><dt class="text-xs text-slate-600">Deliver to</dt><dd class="font-medium">${pr.deliverTo}</dd></div>
+    </dl>
+    ${actionArea()}
+  </div>`;
+}
+
+function linesHtml(){
+  const th = 'whitespace-nowrap px-3 py-2 font-medium text-slate-600';
+  const foot = (k,v,c='') => `<tr class="${c}"><th scope="row" colspan="5" class="px-3 py-1.5 text-right font-normal">${k}</th><td class="px-3 py-1.5 text-right tabular-nums">${money(v)}</td></tr>`;
+  return card('h-lines','Items', `<div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="h-lines"><table class="w-full">
+    <thead class="border-b border-slate-200 text-left"><tr><th class="${th}">Item</th><th class="${th}">Code</th><th class="${th}">Supplier</th><th class="${th} text-right">Qty</th><th class="${th} text-right">Unit price</th><th class="${th} text-right">Amount</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">${pr.lines.map(l => `<tr class="h-10 whitespace-nowrap"><td class="px-3">${esc(l.item)}</td><td class="px-3 text-slate-600">${l.code}</td><td class="px-3">${l.supplier}</td><td class="px-3 text-right tabular-nums">${l.qty}</td><td class="px-3 text-right tabular-nums">${money(l.price)}</td><td class="px-3 text-right tabular-nums">${money(l.qty*l.price)}</td></tr>`).join('')}</tbody>
+    <tfoot class="border-t border-slate-200">${foot('Subtotal',subtotal)}${foot('VAT 8%',vat)}${foot('Total',total,'font-semibold')}</tfoot></table></div>`,
+    `<span class="text-xs text-slate-600">${pr.lines.length} lines</span>`);
+}
+
+function emptyBlock(ic, text, action = ''){ return `<div class="flex flex-col items-center gap-2 p-6 text-center text-slate-600">${icon(ic,'h-8 w-8 text-slate-400')}<p>${text}</p>${action}</div>`; }
+
+function filesHtml(){
+  const files = mode === 'empty' ? [] : pr.files;
+  const body = files.length ? `<ul class="divide-y divide-slate-100">${files.map((f,i) => `<li class="flex flex-wrap items-center gap-2 px-4 py-2">${icon('file','h-4 w-4 text-slate-500')}
+      <span class="min-w-0 flex-1 truncate font-medium" title="${f.name}">${f.name}</span><span class="text-xs text-slate-600">PDF · ${f.size}</span>
+      <button type="button" class="${btn}" data-preview="${i}" aria-label="Preview ${f.name}">${icon('eye')}Preview</button>
+      <button type="button" class="${btn}" data-download="${i}" aria-label="Download ${f.name}">${icon('download')}Download</button></li>`).join('')}</ul>`
+    : emptyBlock('file','No quotes or other files are attached.', `<button type="button" class="${btn}" data-ask="Please attach the supplier quotes for this request.">${icon('msg')}Ask for quotes</button>`);
+  return card('h-files','Attachments', body);
+}
+
+function commentsHtml(){
+  const list = [...(mode === 'empty' ? [] : pr.comments), ...store.comments];
+  const body = (list.length ? `<ul class="divide-y divide-slate-100">${list.map(c => `<li class="px-4 py-3"><p><span class="font-medium">${esc(c.by)}</span> <span class="text-xs text-slate-600">${esc(c.role)} · <time datetime="${c.at}">${dateTime(c.at)}</time></span></p><p class="mt-1 whitespace-pre-line break-words">${esc(c.text)}</p></li>`).join('')}</ul>`
+    : emptyBlock('msg','No comments yet. Ask the requester a question before you decide.')) +
+    `<form id="commentForm" class="no-print border-t border-slate-200 p-4" novalidate><label for="comment" class="block text-sm font-medium">Add a comment</label>
+      <textarea id="comment" rows="2" aria-describedby="commentErr" class="mt-1 block w-full rounded border border-slate-300 p-2"></textarea>
+      <p id="commentErr" role="alert" class="mt-1 text-red-700"></p>
+      <div class="mt-2 flex justify-end"><button type="submit" class="${btn}">Post comment</button></div></form>`;
+  return card('h-comments','Comments', body);
+}
+
+function budgetHtml(){
+  const after = available - total;
+  return card('h-budget','Budget', `<div class="p-4"><p class="font-medium">${pr.budget.name}</p><p class="mb-3 text-xs text-slate-600">${pr.budget.period}</p>
+    ${dl([['Budget',money(pr.budget.total)],['Spent',money(pr.budget.spent)],['Committed on open orders',money(pr.budget.committed)],['Available now',money(available),'border-t border-slate-200 pt-2'],['This request',money(total)],['Left after this request',money(after),'border-t border-slate-200 pt-2 font-semibold']])}
+    <p class="mt-3">${after >= 0 ? badge('Within budget','success') : badge('Over budget','danger')}</p></div>`);
+}
+
+function stepsHtml(){
+  const d = store.decision;
+  const steps = [
+    {name:'Submitted', who:`${pr.requester} · Requester`, b:badge('Done','success'), when:dateTime(pr.submitted)},
+    {name:'Department approval', who:`${me.name} (you) · ${me.role}`, b:!d ? badge('Current step','info') : d.type === 'approve' ? badge('Approved','success') : badge('Rejected','danger'), when:d ? dateTime(d.at) : '', note:d && d.note},
+    {name:'Finance approval', who:'Marcus Lindqvist · Finance manager', b:d && d.type === 'approve' ? badge('Current step','info') : badge(d ? 'Skipped' : 'Not started','neutral'), when:''}
+  ];
+  return card('h-steps','Approval', `<ol class="divide-y divide-slate-100">${steps.map(s => `<li class="px-4 py-3"><div class="flex flex-wrap items-center justify-between gap-2"><span class="font-medium">${s.name}</span>${s.b}</div><p class="text-slate-600">${s.who}</p>${s.when?`<p class="text-xs text-slate-600">${s.when}</p>`:''}${s.note?`<p class="mt-1 break-words">${esc(s.note)}</p>`:''}</li>`).join('')}</ol>`);
+}
+
+function historyHtml(){
+  const ev = [[pr.submitted,pr.requester,'Submitted for approval'],['2026-12-23T10:12',pr.requester,'Added 3 attachments'],['2026-12-23T09:56',pr.requester,'Created the request']];
+  if (mode === 'empty') ev.splice(1,1);
+  if (store.decision) ev.unshift([store.decision.at, me.name, store.decision.type === 'approve' ? 'Approved the department step' : 'Rejected the request']);
+  return card('h-history','History', `<ul class="divide-y divide-slate-100">${ev.map(([at,who,what]) => `<li class="px-4 py-2"><p>${what}</p><p class="text-xs text-slate-600">${who} · <time datetime="${at}">${dateTime(at)}</time></p></li>`).join('')}</ul>`);
+}
+
+function render(){
+  const draft = $('#comment')?.value || '';
+  $('#main').setAttribute('aria-busy','false');
+  $('#main').innerHTML = `${crumbs}${headerHtml()}
+    <div class="mt-4 grid gap-4 xl:grid-cols-3">
+      <div class="min-w-0 space-y-4 xl:col-span-2">
+        ${card('h-why','Justification', `<p class="p-4">${esc(pr.justification)}</p>`)}
+        ${linesHtml()}${filesHtml()}${commentsHtml()}
+      </div>
+      <div class="space-y-4">${budgetHtml()}${stepsHtml()}${historyHtml()}</div>
+    </div>`;
+  $('#comment').value = draft;
+}
+
+function skeleton(){
+  const bar = w => `<div class="h-4 rounded bg-slate-200 ${w}"></div>`;
+  const block = n => `<div class="space-y-3 rounded-md border border-slate-200 bg-white p-4">${Array.from({length:n},(_,i)=>bar(i%2?'w-2/3':'w-full')).join('')}</div>`;
+  $('#main').setAttribute('aria-busy','true');
+  $('#main').innerHTML = `${crumbs}<p class="sr-only" role="status">Loading ${pr.id}</p><div class="mt-3 animate-pulse space-y-4">${block(4)}<div class="grid gap-4 xl:grid-cols-3"><div class="space-y-4 xl:col-span-2">${block(3)}${block(7)}</div><div>${block(6)}</div></div></div>`;
+}
+
+function errorView(){
+  $('#main').setAttribute('aria-busy','false');
+  $('#main').innerHTML = `${crumbs}<div role="alert" class="mt-3 flex flex-col items-center gap-3 rounded-md border border-slate-200 bg-white p-8 text-center">${icon('alert','h-8 w-8 text-slate-400')}
+    <p>${pr.id} could not be loaded. Check your connection and try again.</p>
+    <button type="button" id="retryBtn" class="${btn}">${icon('retry')}Retry</button>
+    <a class="text-blue-700 hover:underline" href="/purchase-requests">Back to purchase requests</a></div>`;
+}
+
+let toastTimer;
+function toast(msg){
+  $('#toast').innerHTML = `<p class="rounded-md border border-slate-200 bg-white px-4 py-3 shadow-lg">${esc(msg)}</p>`;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').innerHTML = '', 5000);
+}
+
+function makePdf(lines){
+  const safe = s => s.replace(/[^\x20-\x7e]/g,'-').replace(/[\\()]/g,'\\$&');
+  const stream = 'BT /F1 12 Tf 56 780 Td 18 TL ' + lines.map(l => `(${safe(l)}) Tj T*`).join(' ') + ' ET';
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>','<</Type/Pages/Kids[3 0 R]/Count 1>>','<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>',`<</Length ${stream.length}>>\nstream\n${stream}\nendstream`,'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+  let out = '%PDF-1.4\n'; const off = [];
+  objs.forEach((o,i) => { off.push(out.length); out += `${i+1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 6\n0000000000 65535 f \n${off.map(o => String(o).padStart(10,'0') + ' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+  return new Blob([out], {type:'application/pdf'});
+}
+
+function closeMenu(){ const m = $('#moreMenu'); if (m && !m.hidden) { m.hidden = true; $('#moreBtn').setAttribute('aria-expanded','false'); return true; } return false; }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button');
+  if (!t) { closeMenu(); return; }
+  if (t.id === 'moreBtn') { const open = $('#moreMenu').hidden; $('#moreMenu').hidden = !open; t.setAttribute('aria-expanded', open); if (open) $('#printBtn').focus(); return; }
+  closeMenu();
+  if (t.id === 'printBtn') { $('#moreBtn').focus(); window.print(); }
+  else if (t.id === 'approveBtn') {
+    $('#approveSummary').textContent = `You are approving ${pr.lines.length} lines totalling ${money(total)} incl. VAT. The request then goes to Marcus Lindqvist (Finance manager).`;
+    $('#approveDlg .err').textContent = ''; $('#approveDlg').showModal(); $('#approveDlg [data-close]').focus();
+  }
+  else if (t.id === 'rejectBtn') { $('#rejectDlg .err').textContent = ''; $('#rejectDlg').showModal(); $('#rejectReason').focus(); }
+  else if (t.id === 'retryBtn') { load(null); }
+  else if (t.hasAttribute('data-close')) t.closest('dialog').close();
+  else if (t.dataset.preview) { const f = pr.files[t.dataset.preview]; $('#fileTitle').textContent = f.name; $('#fileBody').innerHTML = f.text.map(l => `<p>${esc(l)}</p>`).join(''); $('#fileDlg').showModal(); }
+  else if (t.dataset.download) { const f = pr.files[t.dataset.download]; const a = document.createElement('a'); a.href = URL.createObjectURL(makePdf(f.text)); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); toast(`Downloading ${f.name}`); }
+  else if (t.dataset.ask) { const c = $('#comment'); c.value = c.value || t.dataset.ask; c.focus(); }
+});
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && closeMenu()) $('#moreBtn').focus(); });
+
+let saving = false;
+function decide(type, note, form){
+  if (saving) return;
+  saving = true;
+  const b = $('[type=submit]', form), label = b.textContent;
+  b.setAttribute('aria-disabled','true');
+  b.innerHTML = `<span class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true"></span>${label}`;
+  $('.err', form).textContent = '';
+  setTimeout(() => {
+    saving = false; b.removeAttribute('aria-disabled'); b.textContent = label;
+    if (params.get('save') === 'fail') { $('.err', form).textContent = 'Your decision was not saved. Check your connection and try again.'; b.focus(); return; }
+    store.decision = {type, note, at:now()}; persist();
+    $('#approveNote').value = ''; $('#rejectReason').value = '';
+    form.closest('dialog').close(); render(); $('#outcome').focus();
+    toast(type === 'approve' ? `${pr.id} approved and sent to Finance` : `${pr.id} rejected`);
+  }, 700);
+}
+$('#approveForm').addEventListener('submit', e => { e.preventDefault(); decide('approve', $('#approveNote').value.trim(), e.target); });
+$('#rejectForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = $('#rejectReason'), v = f.value.trim();
+  if (!v) { $('#reasonErr').textContent = 'Enter a reason so Daniel knows what to change.'; f.setAttribute('aria-invalid','true'); f.focus(); return; }
+  decide('reject', v, e.target);
+});
+$('#rejectReason').addEventListener('input', e => { $('#reasonErr').textContent = ''; e.target.removeAttribute('aria-invalid'); });
+
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'commentForm') return;
+  e.preventDefault();
+  const f = $('#comment'), v = f.value.trim();
+  if (!v) { $('#commentErr').textContent = 'Write a comment before posting.'; f.focus(); return; }
+  store.comments.push({by:me.name, role:me.role, at:now(), text:v}); persist();
+  f.value = ''; render(); $('#comment').focus(); toast(`Comment added to ${pr.id}`);
+});
+
+addEventListener('beforeunload', e => {
+  if ([$('#comment'), $('#rejectReason'), $('#approveNote')].some(f => f && f.value.trim())) { e.preventDefault(); e.returnValue = ''; }
+});
+
+function load(state){
+  skeleton();
+  if (state === 'loading') return;
+  setTimeout(() => { if (state === 'error') errorView(); else { render(); $('#live').textContent = `${pr.id} loaded`; } }, 400);
+}
+load(mode);
+</script>
+</body>
+</html>

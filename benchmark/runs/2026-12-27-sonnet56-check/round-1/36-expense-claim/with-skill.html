@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New expense claim · Northwind HR &amp; Finance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden] { display: none !important; }
+  html { scroll-padding-bottom: 6rem; }
+  .inp { height: 2rem; border: 1px solid #64748b; border-radius: 4px; padding: 0 .5rem; background: #fff; width: 100%; }
+  textarea.inp { height: auto; padding: .375rem .5rem; }
+  .inp[aria-invalid="true"] { border-color: #b91c1c; border-width: 2px; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  dialog::backdrop { background: rgb(15 23 42 / .45); }
+  @media (max-width: 1023px) {
+    .lines, .lines tbody, .lines tr, .lines td { display: block; width: 100%; }
+    .lines thead { display: none; }
+    .lines tr.line { padding: .5rem 0; border-top: 1px solid #e2e8f0; }
+    .lines td[data-label]::before { content: attr(data-label); display: block; font-size: .875rem; font-weight: 500; margin-bottom: .25rem; }
+    .inp { height: 2.5rem; }
+  }
+  @media print { .no-print { display: none !important; } }
+</style>
+</head>
+<body class="bg-white text-sm text-slate-900 antialiased">
+<svg hidden>
+  <!-- Icons: Lucide (https://lucide.dev), ISC License -->
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1ZM8 8h8M8 12h8M8 16h5"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3h12v6M6 14h12v8H6z"/></symbol>
+</svg>
+
+<header class="no-print border-b border-slate-200 bg-slate-50">
+  <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
+    <p class="font-semibold">Northwind HR &amp; Finance</p>
+    <p class="text-slate-600">Maya Okafor · Sales</p>
+  </div>
+</header>
+
+<main class="mx-auto max-w-6xl px-4 pt-4">
+  <nav aria-label="Breadcrumb" class="text-xs text-slate-600">Expenses / New claim</nav>
+  <div class="mt-1 flex flex-wrap items-center gap-3">
+    <h1 id="title" class="text-2xl font-semibold" tabindex="-1">New expense claim</h1>
+    <span id="badge" class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">Not submitted</span>
+  </div>
+
+  <div id="skeleton" class="mt-6 space-y-4 pb-10" aria-busy="true">
+    <p class="sr-only" role="status">Loading your claim form</p>
+    <div class="h-5 w-40 animate-pulse rounded bg-slate-200"></div>
+    <div class="h-8 max-w-xl animate-pulse rounded bg-slate-200"></div>
+    <div class="h-8 max-w-xl animate-pulse rounded bg-slate-200"></div>
+    <div class="h-40 animate-pulse rounded bg-slate-100"></div>
+  </div>
+
+  <div id="loadError" hidden class="mt-6 max-w-xl rounded-md border border-red-200 bg-red-50 p-4 text-red-800" role="alert">
+    <p class="font-medium">The claim form could not be loaded.</p>
+    <p class="mt-1">Your employee details did not arrive. Check your connection and try again.</p>
+    <button type="button" id="retry" class="mt-3 h-8 rounded border border-red-700 bg-white px-3 font-medium">Retry</button>
+  </div>
+
+  <form id="form" hidden novalidate class="mt-4">
+    <p class="text-slate-600">* Required. Claim only what you paid yourself. Amounts are in US dollars; for a foreign currency, enter the amount your bank charged.</p>
+    <div id="banner" role="alert" class="mt-3"></div>
+    <div id="summary" role="status" class="mt-3"></div>
+
+    <section class="mt-6">
+      <h2 class="border-b border-slate-200 pb-2 text-base font-semibold">Trip</h2>
+      <div class="mt-4 max-w-xl space-y-4">
+        <div>
+          <label for="purpose" class="block font-medium">Business purpose <span aria-hidden="true">*</span></label>
+          <input id="purpose" class="inp mt-1" aria-required="true" maxlength="120" placeholder="Client onboarding workshop">
+          <p id="purpose-err" class="mt-1 text-red-700" hidden></p>
+        </div>
+        <div>
+          <label for="destination" class="block font-medium">Destination <span aria-hidden="true">*</span></label>
+          <input id="destination" class="inp mt-1" aria-required="true" maxlength="80" placeholder="Chicago, IL">
+          <p id="destination-err" class="mt-1 text-red-700" hidden></p>
+        </div>
+        <div class="flex flex-wrap gap-4">
+          <div class="w-44">
+            <label for="from" class="block font-medium">Trip start <span aria-hidden="true">*</span></label>
+            <input id="from" type="date" class="inp mt-1" aria-required="true">
+            <p id="from-err" class="mt-1 text-red-700" hidden></p>
+          </div>
+          <div class="w-44">
+            <label for="to" class="block font-medium">Trip end <span aria-hidden="true">*</span></label>
+            <input id="to" type="date" class="inp mt-1" aria-required="true">
+            <p id="to-err" class="mt-1 text-red-700" hidden></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mt-8">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <h2 class="text-base font-semibold">Expenses</h2>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="fromReceipts" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 px-3 font-medium hover:bg-slate-50"><svg class="h-4 w-4 fill-none stroke-current stroke-2" aria-hidden="true"><use href="#i-clip"/></svg>Add from receipts</button>
+          <button type="button" id="addLine" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 px-3 font-medium hover:bg-slate-50"><svg class="h-4 w-4 fill-none stroke-current stroke-2" aria-hidden="true"><use href="#i-plus"/></svg>Add expense</button>
+        </div>
+      </div>
+      <p id="fileHelp" class="mt-2 text-slate-600">Every expense needs a receipt: PDF, JPG or PNG, up to 10 MB per file. "Add from receipts" creates one expense for each file you choose.</p>
+      <div id="fileErrors" role="alert" class="text-red-700"></div>
+
+      <div id="noLines" hidden class="mt-3 rounded-md border border-dashed border-slate-300 p-8 text-center">
+        <svg class="mx-auto h-8 w-8 fill-none stroke-slate-500 stroke-[1.5]" aria-hidden="true"><use href="#i-receipt"/></svg>
+        <p class="mt-2">No expenses yet. Add each cost from your trip, or choose your receipts to start.</p>
+        <button type="button" id="addFirst" class="mt-3 h-8 rounded border border-slate-300 px-3 font-medium">Add expense</button>
+      </div>
+      <p id="lines-err" class="mt-2 text-red-700" hidden></p>
+
+      <table id="table" class="lines mt-2 w-full table-fixed">
+        <caption class="sr-only">Expenses in this claim</caption>
+        <thead>
+          <tr class="border-b border-slate-200 text-left text-slate-600">
+            <th scope="col" class="w-40 px-1 py-2 font-medium">Date</th>
+            <th scope="col" class="w-40 px-1 py-2 font-medium">Category</th>
+            <th scope="col" class="px-1 py-2 font-medium">Merchant and details</th>
+            <th scope="col" class="w-32 px-1 py-2 text-right font-medium">Amount (USD)</th>
+            <th scope="col" class="w-56 px-1 py-2 font-medium">Receipt</th>
+            <th scope="col" class="w-10 px-1 py-2"><span class="sr-only">Remove</span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <dl id="totals" class="ml-auto mt-3 w-full max-w-xs space-y-1 border-t border-slate-200 pt-2"></dl>
+    </section>
+
+    <section class="mt-8 max-w-xl">
+      <h2 class="border-b border-slate-200 pb-2 text-base font-semibold">Approval</h2>
+      <p class="mt-3">This claim goes to your manager, <strong class="font-medium">Daniel Reyes</strong>, for approval.</p>
+      <label for="note" class="mt-4 block font-medium">Note for approver</label>
+      <textarea id="note" rows="3" maxlength="500" class="inp mt-1" aria-describedby="note-help"></textarea>
+      <p id="note-help" class="mt-1 text-slate-600">Optional. Explain anything unusual, up to 500 characters.</p>
+    </section>
+
+    <div class="sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white py-3">
+      <p class="mr-auto font-semibold">Total <span id="barTotal" class="tabular-nums"></span></p>
+      <p role="status" id="dirty" class="text-slate-600"></p>
+      <button type="button" id="discard" class="h-10 rounded border border-slate-300 px-4 font-medium sm:h-8">Discard claim</button>
+      <button type="submit" id="submit" class="inline-flex h-10 items-center gap-2 rounded bg-blue-700 px-4 font-medium text-white hover:bg-blue-800 disabled:opacity-70 sm:h-8"><span id="spin" hidden class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true"></span>Submit claim</button>
+    </div>
+  </form>
+
+  <section id="done" hidden class="mt-4 pb-10"></section>
+</main>
+
+<input type="file" id="picker" accept=".pdf,.jpg,.jpeg,.png" multiple hidden>
+
+<dialog id="filesDlg" class="w-[min(32rem,calc(100vw-2rem))] rounded-lg p-5 shadow-xl" aria-labelledby="filesTitle">
+  <h2 id="filesTitle" class="text-base font-semibold"></h2>
+  <ul id="fileList" class="mt-3 divide-y divide-slate-200"></ul>
+  <div class="mt-4 flex justify-between gap-3">
+    <button type="button" id="moreFiles" class="h-8 rounded border border-slate-300 px-3 font-medium">Add file</button>
+    <button type="button" data-close class="h-8 rounded border border-slate-300 px-3 font-medium">Done</button>
+  </div>
+</dialog>
+
+<dialog id="previewDlg" class="w-[min(40rem,calc(100vw-2rem))] rounded-lg p-5 shadow-xl" aria-labelledby="previewTitle">
+  <h2 id="previewTitle" class="break-all text-base font-semibold"></h2>
+  <div id="previewBody" class="mt-3"></div>
+  <div class="mt-4 text-right"><button type="button" data-close class="h-8 rounded border border-slate-300 px-3 font-medium">Close</button></div>
+</dialog>
+
+<dialog id="discardDlg" class="w-[min(28rem,calc(100vw-2rem))] rounded-lg p-5 shadow-xl" aria-labelledby="discardTitle" aria-describedby="discardText">
+  <h2 id="discardTitle" class="text-base font-semibold">Discard this expense claim?</h2>
+  <p id="discardText" class="mt-2"></p>
+  <div class="mt-4 flex justify-end gap-3">
+    <button type="button" data-close autofocus class="h-8 rounded border border-slate-300 px-3 font-medium">Keep editing</button>
+    <button type="button" id="confirmDiscard" class="h-8 rounded bg-red-700 px-3 font-medium text-white">Discard claim</button>
+  </div>
+</dialog>
+
+<div class="no-print pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4">
+  <div role="status" id="toast"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const MAX = 10 * 1024 * 1024;
+const CATS = ['Airfare', 'Lodging', 'Meals', 'Ground transport', 'Parking and tolls', 'Other'];
+const money = c => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(c / 100);
+const fmtDate = d => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(d + 'T00:00:00'));
+const now = new Date();
+const today = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sizeText = b => b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+const icon = n => `<svg class="h-4 w-4 shrink-0 fill-none stroke-current stroke-2" aria-hidden="true"><use href="#${n}"/></svg>`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+let lines = [], seq = 0, dirty = false, submitting = false, submitted = false, pickTarget = null, dlgLine = null;
+const touched = new Set();
+const params = new URLSearchParams(location.search);
+
+const newLine = (o = {}) => ({ id: ++seq, date: '', cat: '', desc: '', amount: '', files: [], ...o });
+
+/* Parse "1,234.50" into cents; null when it is not a positive amount */
+function cents(v) {
+  const s = String(v).trim().replace(/^\$/, '');
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(s)) return null;
+  const c = Math.round(Number(s.replace(/,/g, '')) * 100);
+  return c > 0 ? c : null;
+}
+
+/* Sample receipts stand in for files already uploaded */
+function sampleFile(name, merchant, amount, date) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220" font-family="monospace" font-size="14"><rect width="320" height="220" fill="#f8fafc"/><text x="20" y="40" font-size="16">${merchant}</text><text x="20" y="75">${date}</text><text x="20" y="130">Total  USD ${amount}</text><text x="20" y="190">Sample receipt</text></svg>`;
+  const blob = new Blob([svg], { type: 'image/svg+xml' });
+  return { name, size: blob.size + 180000, type: 'image/svg+xml', url: URL.createObjectURL(blob) };
+}
+
+function fill() {
+  $('purpose').value = 'Annual planning workshop with Lakeside Logistics';
+  $('destination').value = 'Chicago, IL';
+  $('from').value = '2026-12-14';
+  $('to').value = '2026-12-16';
+  const s = (date, cat, desc, amount, file) => newLine({ date, cat, desc, amount, files: file ? [sampleFile(file, desc.split(',')[0], amount, date)] : [] });
+  lines = [
+    s('2026-12-14', 'Airfare', 'United Airlines, round trip BOS–ORD', '412.60', 'united-eticket.svg'),
+    s('2026-12-16', 'Lodging', 'Hotel Meridian, 2 nights', '378.00', 'meridian-folio.svg'),
+    s('2026-12-15', 'Meals', 'Harbor Grill, client dinner for 3', '146.85', 'harbor-grill.svg'),
+    s('2026-12-16', 'Ground transport', 'Taxi, hotel to O\'Hare', '54.20', null)
+  ];
+}
+
+/* ---------- validation ---------- */
+function fieldError(key) {
+  const [f, id] = key.split(':');
+  if (!id) {
+    const v = $(f).value.trim();
+    if (f === 'purpose') return v ? '' : 'Enter the business purpose of the trip';
+    if (f === 'destination') return v ? '' : 'Enter where you travelled';
+    if (!v) return f === 'from' ? 'Choose the first day of the trip' : 'Choose the last day of the trip';
+    if (f === 'to' && $('from').value && v < $('from').value) return 'Choose an end date on or after the start date';
+    return '';
+  }
+  const l = lines.find(x => x.id === +id);
+  if (f === 'date') return !l.date ? 'Choose the date on the receipt' : l.date > today ? 'Choose today or an earlier date' : '';
+  if (f === 'cat') return l.cat ? '' : 'Choose a category';
+  if (f === 'desc') return l.desc.trim() ? '' : 'Enter the merchant and what it was for';
+  if (f === 'amount') return cents(l.amount) ? '' : 'Enter an amount above 0, such as 24.50';
+  if (f === 'file') return l.files.length ? '' : 'Attach the receipt';
+  return '';
+}
+const allKeys = () => ['purpose', 'destination', 'from', 'to', ...lines.flatMap(l => ['date', 'cat', 'desc', 'amount', 'file'].map(f => `${f}:${l.id}`))];
+const control = key => key.includes(':') ? document.querySelector(`[data-key="${key}"]`) : $(key);
+const lineNo = id => lines.findIndex(l => l.id === +id) + 1;
+const labelFor = key => {
+  const names = { purpose: 'Business purpose', destination: 'Destination', from: 'Trip start', to: 'Trip end', date: 'Date', cat: 'Category', desc: 'Merchant and details', amount: 'Amount', file: 'Receipt' };
+  const [f, id] = key.split(':');
+  return id ? `Expense ${lineNo(id)}, ${names[f].toLowerCase()}` : names[f];
+};
+
+function showErrors() {
+  ['purpose', 'destination', 'from', 'to'].forEach(k => {
+    const msg = touched.has(k) ? fieldError(k) : '';
+    $(k).setAttribute('aria-invalid', !!msg);
+    msg ? $(k).setAttribute('aria-describedby', k + '-err') : $(k).removeAttribute('aria-describedby');
+    $(k + '-err').textContent = msg;
+    $(k + '-err').hidden = !msg;
+  });
+  lines.forEach(l => {
+    const msgs = [];
+    ['date', 'cat', 'desc', 'amount', 'file'].forEach(f => {
+      const k = `${f}:${l.id}`, el = control(k), msg = touched.has(k) ? fieldError(k) : '';
+      el.setAttribute('aria-invalid', !!msg);
+      msg ? el.setAttribute('aria-describedby', 'msg-' + l.id) : el.removeAttribute('aria-describedby');
+      if (f === 'file') el.classList.toggle('border-red-700', !!msg);
+      if (msg) msgs.push(msg);
+    });
+    /* non-blocking warnings */
+    const warns = [], from = $('from').value, to = $('to').value;
+    if (l.date && from && to && from <= to && (l.date < from || l.date > to)) warns.push('Date is outside the trip dates. Keep it if this was booked in advance or paid later.');
+    const twin = lines.find(x => x.id !== l.id && x.date === l.date && cents(x.amount) && cents(x.amount) === cents(l.amount));
+    if (twin && l.date) warns.push(`Same date and amount as expense ${lineNo(twin.id)}. Check it is not entered twice.`);
+    const row = $('msg-' + l.id);
+    row.hidden = !msgs.length && !warns.length;
+    row.firstElementChild.innerHTML =
+      (msgs.length ? `<p class="flex items-start gap-1 text-red-700">${icon('i-alert')}<span>Expense ${lineNo(l.id)}: ${msgs.join('. ')}.</span></p>` : '') +
+      warns.map(w => `<p class="text-amber-800">Check expense ${lineNo(l.id)}: ${w}</p>`).join('');
+  });
+  const noLineErr = touched.has('lines') && !lines.length;
+  $('lines-err').hidden = !noLineErr;
+  $('lines-err').textContent = noLineErr ? 'Add at least one expense before you submit' : '';
+}
+
+function updateSummary() {
+  if ($('summary').dataset.on !== '1') return;
+  const bad = allKeys().filter(k => fieldError(k));
+  $('summary').innerHTML = bad.length < 3 ? '' : `<div class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800"><p class="font-medium">${bad.length} fields need attention</p><ul class="mt-1 list-disc pl-5">${bad.map(k => `<li><a class="inline-block min-h-6 underline" href="#" data-jump="${k}">${labelFor(k)}: ${fieldError(k)}</a></li>`).join('')}</ul></div>`;
+}
+
+/* ---------- rendering ---------- */
+function render() {
+  $('rows').innerHTML = lines.map((l, i) => {
+    const n = i + 1, k = f => `data-key="${f}:${l.id}" data-f="${f}" data-id="${l.id}"`;
+    const first = l.files[0];
+    return `<tr class="line align-middle">
+      <td class="px-1 py-1" data-label="Date"><input type="date" class="inp tabular-nums" max="${today}" value="${l.date}" ${k('date')} aria-label="Date, expense ${n}"></td>
+      <td class="px-1 py-1" data-label="Category"><select class="inp" ${k('cat')} aria-label="Category, expense ${n}"><option value="">Choose…</option>${CATS.map(c => `<option ${c === l.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></td>
+      <td class="px-1 py-1" data-label="Merchant and details"><input class="inp" maxlength="140" value="${esc(l.desc)}" ${k('desc')} aria-label="Merchant and details, expense ${n}"></td>
+      <td class="px-1 py-1" data-label="Amount (USD)"><input class="inp text-right tabular-nums" inputmode="decimal" placeholder="0.00" value="${esc(l.amount)}" ${k('amount')} aria-label="Amount in US dollars, expense ${n}"></td>
+      <td class="px-1 py-1" data-label="Receipt"><button type="button" ${k('file')} data-act="${first ? 'files' : 'attach'}" class="flex h-8 w-full items-center gap-1.5 rounded border border-slate-300 px-2 hover:bg-slate-50"
+        aria-label="${first ? `Receipts for expense ${n}: ${esc(first.name)}${l.files.length > 1 ? ` and ${l.files.length - 1} more` : ''}` : `Attach receipt, expense ${n}`}">${icon('i-clip')}<span class="truncate">${first ? esc(first.name) : 'Attach receipt'}</span>${l.files.length > 1 ? `<span class="shrink-0 text-slate-600">+${l.files.length - 1}</span>` : ''}</button></td>
+      <td class="px-1 py-1 text-right"><button type="button" data-act="remove" data-id="${l.id}" class="inline-flex h-8 w-8 items-center justify-center rounded text-slate-600 hover:bg-slate-100" aria-label="Remove expense ${n}">${icon('i-x')}</button></td>
+    </tr><tr id="msg-${l.id}" hidden><td colspan="6" class="px-1 pb-2"></td></tr>`;
+  }).join('');
+  $('table').hidden = !lines.length;
+  $('noLines').hidden = !!lines.length;
+  renderTotals();
+  showErrors();
+  updateSummary();
+}
+
+const total = () => lines.reduce((s, l) => s + (cents(l.amount) || 0), 0);
+function byCategory() {
+  const m = {};
+  lines.forEach(l => { const c = cents(l.amount); if (c) m[l.cat || 'No category yet'] = (m[l.cat || 'No category yet'] || 0) + c; });
+  return Object.entries(m);
+}
+const totalsHTML = () => byCategory().map(([c, v]) => `<div class="flex justify-between text-slate-600"><dt>${c}</dt><dd class="tabular-nums">${money(v)}</dd></div>`).join('') +
+  `<div class="flex justify-between border-t border-slate-200 pt-1 text-base font-semibold"><dt>Total to reimburse</dt><dd class="tabular-nums">${money(total())}</dd></div>`;
+function renderTotals() {
+  $('totals').innerHTML = totalsHTML();
+  $('totals').hidden = !lines.length;
+  $('barTotal').textContent = money(total());
+}
+
+function setDirty(v) {
+  dirty = v;
+  $('dirty').textContent = v ? 'Unsaved changes' : '';
+}
+
+function toast(msg, undo) {
+  clearTimeout(toast.t);
+  const box = document.createElement('div');
+  box.className = 'pointer-events-auto flex items-center gap-3 rounded-md border border-slate-300 bg-white px-4 py-2 shadow-lg';
+  box.textContent = msg;
+  if (undo) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'min-h-6 font-medium text-blue-700 underline'; b.textContent = 'Undo';
+    b.onclick = () => { undo(); $('toast').innerHTML = ''; };
+    box.append(b);
+  }
+  $('toast').replaceChildren(box);
+  toast.t = setTimeout(() => $('toast').innerHTML = '', undo ? 10000 : 4000);
+}
+
+/* ---------- files ---------- */
+function pick(target) { pickTarget = target; $('picker').value = ''; $('picker').click(); }
+function checkFiles(list) {
+  const ok = [], bad = [];
+  [...list].forEach(f => {
+    if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) bad.push(`${f.name} was not added: use PDF, JPG or PNG.`);
+    else if (f.size > MAX) bad.push(`${f.name} was not added: it is ${sizeText(f.size)} and the limit is 10 MB.`);
+    else if (!f.size) bad.push(`${f.name} was not added: the file is empty.`);
+    else if (lines.some(l => l.files.some(x => x.name === f.name && x.size === f.size))) bad.push(`${f.name} is already attached to this claim.`);
+    else ok.push({ name: f.name, size: f.size, type: f.type, url: URL.createObjectURL(f) });
+  });
+  $('fileErrors').innerHTML = bad.map(m => `<p class="mt-1">${esc(m)}</p>`).join('');
+  if (bad.length && $('filesDlg').open) toast(bad.join(' '));
+  return ok;
+}
+$('picker').addEventListener('change', () => {
+  const files = checkFiles($('picker').files);
+  if (!files.length) return;
+  if (pickTarget === 'new') {
+    lines = lines.filter(l => l.date || l.cat || l.desc || l.amount || l.files.length);
+    files.forEach(f => lines.push(newLine({ files: [f] })));
+  } else {
+    const l = lines.find(x => x.id === pickTarget);
+    if (!l) return;
+    l.files.push(...files);
+  }
+  setDirty(true); render();
+  if ($('filesDlg').open) renderFiles();
+  toast(pickTarget === 'new' ? `${plural(files.length, 'expense')} added. Fill in the details for each.` : `${plural(files.length, 'receipt')} attached to expense ${lineNo(pickTarget)}`);
+});
+
+function renderFiles() {
+  const l = lines.find(x => x.id === dlgLine);
+  $('filesTitle').textContent = `Receipts for expense ${lineNo(dlgLine)}`;
+  $('fileList').innerHTML = l.files.length ? l.files.map((f, i) => `<li class="py-2">
+    <p class="break-all font-medium">${esc(f.name)}</p>
+    <div class="flex flex-wrap items-center gap-3"><span class="mr-auto text-slate-600">${esc(f.name.split('.').pop().toUpperCase())} · ${sizeText(f.size)}</span>
+      <button type="button" class="min-h-6 text-blue-700 underline" data-preview="${i}" aria-label="Preview ${esc(f.name)}">Preview</button>
+      <a class="inline-flex min-h-6 items-center text-blue-700 underline" href="${f.url}" download="${esc(f.name)}" aria-label="Download ${esc(f.name)}">Download</a>
+      <button type="button" class="min-h-6 text-red-700 underline" data-drop="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></div></li>`).join('') : '<li class="py-2 text-slate-600">No receipt attached. Add one before you submit.</li>';
+}
+function preview(f) {
+  $('previewTitle').textContent = f.name;
+  $('previewBody').innerHTML = f.type.startsWith('image/') ? `<img src="${f.url}" alt="Receipt ${esc(f.name)}" class="mx-auto max-h-[60vh]">` : `<iframe src="${f.url}" title="Receipt ${esc(f.name)}" class="h-[60vh] w-full border border-slate-200"></iframe>`;
+  $('previewDlg').showModal();
+}
+$('fileList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const l = lines.find(x => x.id === dlgLine);
+  if (b.dataset.preview) return preview(l.files[b.dataset.preview]);
+  const i = +b.dataset.drop, [gone] = l.files.splice(i, 1);
+  setDirty(true); render(); renderFiles(); $('moreFiles').focus();
+  /* toast sits behind a modal dialog, so close it to make Undo reachable */
+  $('filesDlg').close();
+  toast(`${gone.name} removed`, () => { l.files.splice(i, 0, gone); render(); });
+});
+$('moreFiles').onclick = () => pick(dlgLine);
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+/* ---------- editing ---------- */
+function addLine() {
+  lines.push(newLine()); setDirty(true); render();
+  control(`date:${seq}`).focus();
+}
+$('addLine').onclick = $('addFirst').onclick = addLine;
+$('fromReceipts').onclick = () => pick('new');
+
+$('rows').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = +b.dataset.id, i = lines.findIndex(l => l.id === id);
+  if (b.dataset.act === 'attach') return pick(id);
+  if (b.dataset.act === 'files') { dlgLine = id; renderFiles(); $('filesDlg').showModal(); return; }
+  const [gone] = lines.splice(i, 1);
+  const filled = gone.date || gone.cat || gone.desc || gone.amount || gone.files.length;
+  setDirty(true); render(); $('addLine').focus();
+  if (filled) toast(`Expense ${i + 1}${gone.desc ? ` (${gone.desc})` : ''} removed`, () => { lines.splice(i, 0, gone); render(); });
+});
+
+$('form').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.f) lines.find(l => l.id === +t.dataset.id)[t.dataset.f] = t.value;
+  setDirty(true); renderTotals(); showErrors(); updateSummary();
+});
+$('form').addEventListener('focusout', e => {
+  const t = e.target;
+  if (!t.matches('input, select')) return;
+  const key = t.dataset.key || t.id;
+  if (t.dataset.f === 'amount') {
+    const c = cents(t.value);
+    if (c) t.value = lines.find(l => l.id === +t.dataset.id).amount = (c / 100).toFixed(2);
+  }
+  touched.add(key); showErrors(); updateSummary();
+});
+
+function jump(key) {
+  const el = control(key);
+  el.focus(); el.scrollIntoView({ block: 'center' });
+}
+$('summary').addEventListener('click', e => {
+  const a = e.target.closest('[data-jump]');
+  if (a) { e.preventDefault(); jump(a.dataset.jump); }
+});
+
+/* ---------- submit ---------- */
+let failedOnce = false;
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  if (submitting) return;
+  $('banner').innerHTML = '';
+  allKeys().forEach(k => touched.add(k)); touched.add('lines');
+  $('summary').dataset.on = '1';
+  showErrors(); updateSummary();
+  const bad = allKeys().find(k => fieldError(k));
+  if (!lines.length && !bad) return $('addFirst').focus();
+  if (bad) return jump(bad);
+  if (!lines.length) return;
+  submitting = true;
+  $('submit').disabled = true; $('spin').hidden = false;
+  [...$('form').querySelectorAll('input, select, textarea, button')].forEach(el => el.disabled = true);
+  setTimeout(() => {
+    submitting = false;
+    [...$('form').querySelectorAll('input, select, textarea, button')].forEach(el => el.disabled = false);
+    $('spin').hidden = true;
+    /* ?fail=submit shows what happens when the server does not accept the request */
+    if (params.get('fail') === 'submit' && !failedOnce) {
+      failedOnce = true;
+      $('banner').innerHTML = '<p class="rounded-md border border-red-200 bg-red-50 p-3 text-red-800">The claim was not submitted because the server did not respond. Everything you entered is still here. Select Submit claim to try again.</p>';
+      $('banner').scrollIntoView({ block: 'center' });
+      return;
+    }
+    showDone();
+  }, 1200);
+});
+
+function showDone() {
+  submitted = true; setDirty(false);
+  const no = 'EXP-2026-0412', at = new Date();
+  $('form').hidden = true;
+  $('title').textContent = `Expense claim ${no}`;
+  $('badge').textContent = 'Pending approval';
+  $('badge').className = 'rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800';
+  $('done').hidden = false;
+  $('done').innerHTML = `
+    <p>Waiting for Daniel Reyes (your manager). Submitted by Maya Okafor on <time datetime="${at.toISOString()}">${fmtDate(today)}, ${at.toTimeString().slice(0, 5)}</time>.</p>
+    <p class="mt-3 font-medium">${esc($('purpose').value)}</p>
+    <p class="text-slate-600">${esc($('destination').value)} · ${fmtDate($('from').value)} – ${fmtDate($('to').value)}</p>
+    ${$('note').value.trim() ? `<p class="mt-2">Note for approver: ${esc($('note').value)}</p>` : ''}
+    <div class="mt-4 overflow-x-auto"><table class="w-full whitespace-nowrap">
+      <thead><tr class="border-b border-slate-200 text-left text-slate-600"><th class="px-2 py-2 font-medium">Date</th><th class="px-2 font-medium">Category</th><th class="px-2 font-medium">Merchant and details</th><th class="px-2 text-right font-medium">Amount (USD)</th><th class="px-2 text-right font-medium">Receipts</th></tr></thead>
+      <tbody>${lines.map(l => `<tr class="h-10 border-b border-slate-100"><td class="px-2 tabular-nums">${fmtDate(l.date)}</td><td class="px-2">${l.cat}</td><td class="px-2">${esc(l.desc)}</td><td class="px-2 text-right tabular-nums">${(cents(l.amount) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td><td class="px-2 text-right tabular-nums">${l.files.length}</td></tr>`).join('')}</tbody>
+    </table></div>
+    <dl class="ml-auto mt-3 w-full max-w-xs space-y-1">${totalsHTML()}</dl>
+    <div class="no-print mt-6 flex gap-3">
+      <button type="button" id="print" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 px-3 font-medium">${icon('i-printer')}Print claim</button>
+      <button type="button" id="again" class="inline-flex h-8 items-center gap-1.5 rounded bg-blue-700 px-3 font-medium text-white">${icon('i-plus')}New claim</button>
+    </div>`;
+  $('print').onclick = () => print();
+  $('again').onclick = () => { reset(); $('title').focus(); };
+  scrollTo(0, 0); $('title').focus();
+  toast(`Claim ${no} submitted for ${money(total())}`);
+}
+
+function reset() {
+  $('form').reset(); lines = []; touched.clear(); submitted = false;
+  $('summary').innerHTML = $('banner').innerHTML = $('fileErrors').innerHTML = '';
+  delete $('summary').dataset.on;
+  $('done').hidden = true; $('form').hidden = false;
+  $('title').textContent = 'New expense claim';
+  $('badge').textContent = 'Not submitted';
+  $('badge').className = 'rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700';
+  setDirty(false); render();
+}
+
+$('discard').onclick = () => {
+  const files = lines.reduce((s, l) => s + l.files.length, 0);
+  if (!lines.length && !dirty) return reset();
+  $('discardText').textContent = `${plural(lines.length, 'expense')} totalling ${money(total())} and ${plural(files, 'receipt')} will be removed. This cannot be undone.`;
+  $('discardDlg').showModal();
+};
+$('confirmDiscard').onclick = () => { $('discardDlg').close(); reset(); $('purpose').focus(); toast('Expense claim discarded'); };
+
+addEventListener('beforeunload', e => { if (dirty && !submitted) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- load ---------- */
+function load(state) {
+  $('skeleton').hidden = false; $('loadError').hidden = true; $('form').hidden = true;
+  if (state === 'loading') return;
+  setTimeout(() => {
+    $('skeleton').hidden = true;
+    if (state === 'error') { $('loadError').hidden = false; return; }
+    $('form').hidden = false;
+    lines = [];
+    if (state !== 'empty') fill();
+    $('from').max = $('to').max = '2027-12-31';
+    render();
+  }, 500);
+}
+$('retry').onclick = () => load(null);
+load(params.get('state'));
+</script>
+</body>
+</html>
