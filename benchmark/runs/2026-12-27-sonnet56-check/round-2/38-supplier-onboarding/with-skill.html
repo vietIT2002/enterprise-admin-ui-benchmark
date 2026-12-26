@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en" class="scroll-pb-24 scroll-pt-4">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier onboarding · Procurement</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  main:focus, h1:focus, h2:focus { outline: none; }
+  [aria-invalid="true"] { border-color: #dc2626 !important; }
+  dialog::backdrop { background: rgb(15 23 42 / .4); }
+</style>
+</head>
+<body class="bg-white text-sm text-slate-900 antialiased">
+<a href="#main" id="skip" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-white focus:p-2">Skip to content</a>
+<div class="flex min-h-screen">
+  <nav aria-label="Main" class="sticky top-0 hidden h-screen w-56 shrink-0 border-r border-slate-200 bg-slate-50 p-3 md:block">
+    <p class="px-2 pb-4 font-semibold">Procurement</p>
+    <a href="#/requests" aria-current="page" class="flex h-8 items-center gap-2 rounded bg-slate-200 px-2 font-medium"><span data-icon="building"></span>Supplier requests</a>
+  </nav>
+  <div class="min-w-0 flex-1">
+    <div class="border-b border-slate-200 px-4 py-2 md:hidden"><a href="#/requests" class="inline-flex h-8 items-center gap-2 font-semibold">Procurement · Supplier requests</a></div>
+    <main id="main" tabindex="-1" class="px-4 pt-5 md:px-8"></main>
+  </div>
+</div>
+<div id="toast" role="status" class="fixed right-4 top-4 z-40 w-80 max-w-[calc(100vw-2rem)]"></div>
+<div id="announce" role="status" class="sr-only"></div>
+<dialog id="dlg" aria-labelledby="dlg-title" class="w-[26rem] max-w-[92vw] rounded-lg border border-slate-200 p-5 shadow-xl">
+  <h2 id="dlg-title" class="text-base font-semibold"></h2>
+  <p id="dlg-body" class="mt-2 text-slate-600"></p>
+  <div class="mt-5 flex justify-end gap-2">
+    <button type="button" id="dlg-cancel" class="h-8 rounded border border-slate-300 px-3 font-medium hover:bg-slate-50"></button>
+    <button type="button" id="dlg-ok" class="h-8 rounded bg-red-700 px-3 font-medium text-white hover:bg-red-800"></button>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+/* ---------- icons (Lucide, ISC) ---------- */
+const PATHS = {
+  building:'<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>',
+  search:'<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  alert:'<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+  warn:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+  check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  circle:'<circle cx="12" cy="12" r="10"/>',
+  x:'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  pencil:'<path d="M21.17 6.81a1 1 0 0 0-3.98-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
+  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  trash:'<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  spin:'<path d="M21 12a9 9 0 1 1-6.22-8.56"/>'
+};
+const icon = (n, c='size-4') => `<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[n]}</svg>`;
+
+/* ---------- reference data ---------- */
+const ME = 'Daniel Okafor';
+const APPROVER = 'Priya Nair (Procurement manager)';
+const COUNTRIES = {
+  GB:{name:'United Kingdom', tax:'VAT registration number', ex:'GB123456789', re:/^GB\d{9}(\d{3})?$/, hint:'GB followed by 9 or 12 digits', bank:'iban', cur:'GBP', len:22},
+  DE:{name:'Germany', tax:'VAT ID', ex:'DE123456789', re:/^DE\d{9}$/, hint:'DE followed by 9 digits', bank:'iban', cur:'EUR', len:22},
+  NL:{name:'Netherlands', tax:'VAT ID', ex:'NL123456789B01', re:/^NL\d{9}B\d{2}$/, hint:'NL, 9 digits, B, 2 digits', bank:'iban', cur:'EUR', len:18},
+  PL:{name:'Poland', tax:'VAT ID', ex:'PL1234567890', re:/^PL\d{10}$/, hint:'PL followed by 10 digits', bank:'iban', cur:'EUR', len:28},
+  US:{name:'United States', tax:'Employer ID (EIN)', ex:'12-3456789', re:/^\d{2}-\d{7}$/, hint:'2 digits, a hyphen, 7 digits', bank:'routing', cur:'USD'},
+  VN:{name:'Vietnam', tax:'Tax code', ex:'0312345678', re:/^\d{10}(-\d{3})?$/, hint:'10 digits, or 10 digits-3 digits', bank:'account', cur:'USD'},
+  SG:{name:'Singapore', tax:'Unique entity number (UEN)', ex:'201912345K', re:/^[0-9A-Z]{9,10}$/, hint:'9 or 10 letters and digits', bank:'account', cur:'SGD'}
+};
+const CATEGORIES = ['Raw materials','Packaging','IT and software','Logistics','On-site services','Professional services','Office supplies'];
+const INSURED = ['Logistics','On-site services'];
+const TERMS = ['Net 15','Net 30','Net 45','Net 60'];
+const ROLES = ['Sales','Accounts and finance','Operations','Director'];
+const CURRENCIES = ['EUR','GBP','USD','SGD','VND'];
+const DOCS = [
+  {key:'registration', name:'Company registration certificate', req:()=>true},
+  {key:'tax', name:'Tax registration certificate', req:()=>true},
+  {key:'bankletter', name:'Bank confirmation letter', req:()=>true, note:'On bank letterhead, showing the account holder and account number.'},
+  {key:'conduct', name:'Signed supplier code of conduct', req:()=>true},
+  {key:'insurance', name:'Liability insurance certificate', req:r=>INSURED.includes(r.company.category), expiry:true, note:'Required for logistics and on-site services.'},
+  {key:'quality', name:'Quality certificate (ISO 9001 or similar)', req:()=>false, expiry:true}
+];
+const STEPS = ['Company details','Contacts','Bank and payment terms','Supporting documents','Review and submit'];
+const TONES = {Draft:['bg-slate-100 text-slate-700','circle'],'In approval':['bg-blue-50 text-blue-800','clock'],Approved:['bg-green-50 text-green-800','check'],Rejected:['bg-red-50 text-red-800','x'],Withdrawn:['bg-slate-100 text-slate-700','circle']};
+
+/* ---------- mock records ---------- */
+const blank = () => ({id:null,status:'Draft',owner:ME,updated:new Date().toISOString(),
+  company:{legalName:'',tradingName:'',country:'',regNo:'',taxId:'',category:'',website:'',address:'',city:'',postcode:'',spend:'',reason:''},
+  contacts:[{name:'',role:'',email:'',phone:''}], primary:0,
+  bank:{country:'',bankName:'',holder:'',account:'',last4:'',swift:'',routing:'',currency:'',terms:'Net 30',remit:''},
+  docs:{}, activity:[]});
+function seedRec(n,name,country,cat,status,owner,date,taxId){
+  const r = blank(), c = COUNTRIES[country], slug = name.toLowerCase().split(' ')[0];
+  r.id = 'SR-2026-0' + n; r.status = status; r.owner = owner; r.updated = date+'T10:'+(10+n%45)+':00';
+  Object.assign(r.company,{legalName:name,country,category:cat,taxId:taxId||'',regNo:'REG-'+(48000+n*37),address:(n%80+4)+' Harbour Road',city:{GB:'Leeds',DE:'Hamburg',NL:'Rotterdam',PL:'Gdańsk',US:'Austin',VN:'Ho Chi Minh City',SG:'Singapore'}[country],postcode:''+(10000+n*91),spend:''+(12000+n*950),reason:'Second source for '+cat.toLowerCase()+' to reduce supply risk.'});
+  r.contacts = [{name:['Anna Becker','Tom Hughes','Linh Tran','Sara de Vries','Marek Nowak','James Lim'][n%6],role:'Sales',email:'sales@'+slug+'.example',phone:'+44 20 7946 0'+(100+n)}];
+  if(status!=='Draft'){
+    Object.assign(r.bank,{country,bankName:{GB:'Barclays',DE:'Commerzbank',NL:'ING',PL:'PKO Bank Polski',US:'Chase',VN:'Vietcombank',SG:'DBS'}[country],holder:name,last4:''+(1000+n*53%9000),swift:'DEUTDEFF',routing:c.bank==='routing'?'021000021':'',currency:c.cur,remit:'accounts@'+slug+'.example'});
+    DOCS.filter(d=>d.req(r)).forEach(d=>r.docs[d.key]={name:slug+'-'+d.key+'.pdf',size:180000+n*4100,expiry:d.expiry?'2027-03-31':''});
+    r.activity = [{at:r.updated,who:owner,what:'Submitted for approval'}];
+    if(status==='Approved') r.activity.unshift({at:r.updated,who:'Priya Nair',what:'Approved'});
+    if(status==='Rejected'){ r.reason='The bank confirmation letter shows a different account holder than the legal name. Ask for a new letter.'; r.activity.unshift({at:r.updated,who:'Priya Nair',what:'Rejected: '+r.reason}); }
+  } else r.activity = [{at:r.updated,who:owner,what:'Draft created'}];
+  return r;
+}
+const seed = () => [
+  seedRec(147,'Kestrel Packaging Ltd','GB','Packaging','In approval',ME,'2026-12-22','GB482913507'),
+  seedRec(146,'Nordwind Logistik GmbH','DE','Logistics','Rejected',ME,'2026-12-21','DE298471036'),
+  seedRec(145,'Saigon Precision Components Co Ltd','VN','Raw materials','Draft',ME,'2026-12-18','0314829571'),
+  seedRec(144,'Van Dijk Facility Services BV','NL','On-site services','In approval','Mei Chen','2026-12-17','NL853204917B01'),
+  seedRec(143,'Brightline Software Inc','US','IT and software','Approved',ME,'2026-12-15','47-2918364'),
+  seedRec(142,'Meridian Advisory Pte Ltd','SG','Professional services','Approved','Mei Chen','2026-12-11','201834567M'),
+  seedRec(141,'Baltic Steel Sp. z o.o.','PL','Raw materials','Approved','Omar Haddad','2026-12-09','PL5842719365'),
+  seedRec(140,'Pennine Office Supplies Ltd','GB','Office supplies','Withdrawn','Omar Haddad','2026-12-04','GB731504286'),
+  seedRec(139,'Elbe Chemicals AG','DE','Raw materials','Approved','Mei Chen','2026-11-30','DE315826904'),
+  seedRec(138,'Lakeshore Freight LLC','US','Logistics','Approved',ME,'2026-11-24','36-4817205'),
+  seedRec(137,'Harbourside Print Ltd','GB','Packaging','Approved','Omar Haddad','2026-11-19','GB209648173'),
+  seedRec(136,'Mekong Fibre JSC','VN','Packaging','Draft','Mei Chen','2026-11-12','0309571824')
+];
+const KEY = 'supplier-requests-v1';
+let DB;
+try { DB = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { DB = seed(); }
+const FILES = new Map();
+function persist(){
+  const out = DB.map(r => { const c = structuredClone(r);
+    if(c.bank.account){ c.bank.last4 = c.bank.account.slice(-4); c.bank.account=''; }
+    if(c.status==='Draft') for(const k in c.docs) if(c.docs[k].local) delete c.docs[k];
+    return c; });
+  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch {}
+}
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const main = $('#main');
+const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fDate = d => new Intl.DateTimeFormat('en-GB').format(new Date(d));
+const fDateTime = d => `${fDate(d)} ${new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit'}).format(new Date(d))}`;
+const fSize = b => b>=1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(b/1024))+' KB';
+const daysTo = d => { const t=new Date(); t.setHours(0,0,0,0); return Math.round((new Date(d+'T00:00:00')-t)/864e5); };
+const expiryText = d => { const n=daysTo(d); return `${n<0?'Expired':'Expires'} ${fDate(d+'T00:00:00')} · ${n<0?-n+' days ago':n===0?'today':'in '+n+' days'}`; };
+const badge = s => `<span class="inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-medium ${TONES[s][0]}">${icon(TONES[s][1],'size-3.5')}${s}</span>`;
+const nameOf = r => r.company.legalName || 'Unnamed supplier';
+const BTN = 'inline-flex h-8 items-center justify-center gap-1.5 rounded px-3 font-medium aria-disabled:opacity-70';
+const B1 = BTN+' bg-blue-700 text-white hover:bg-blue-800', B2 = BTN+' border border-slate-300 bg-white hover:bg-slate-50';
+const INPUT = 'h-8 w-full rounded border border-slate-300 bg-white px-2';
+const LINK = 'text-blue-700 underline-offset-2 hover:underline';
+let toastTimer;
+function toast(msg, undo){
+  const t=$('#toast'); clearTimeout(toastTimer);
+  t.innerHTML = `<div class="flex items-center gap-2 rounded-md border border-slate-200 bg-white p-3 shadow-lg">${icon('check','size-4 text-green-700')}<span class="flex-1">${esc(msg)}</span>${undo?'<button type="button" id="t-undo" class="h-6 font-medium text-blue-700">Undo</button>':''}<button type="button" id="t-x" aria-label="Dismiss message" class="size-6 text-slate-600">×</button></div>`;
+  const clear=()=>t.innerHTML='';
+  $('#t-x').onclick=clear; if(undo) $('#t-undo').onclick=()=>{clear();undo();};
+  const arm=()=>toastTimer=setTimeout(clear, undo?10000:5000);
+  t.onmouseenter=t.onfocusin=()=>clearTimeout(toastTimer); t.onmouseleave=t.onfocusout=arm; arm();
+}
+function ask(title, body, cancel, ok, onOk){
+  const d=$('#dlg'), from=document.activeElement;
+  $('#dlg-title').textContent=title; $('#dlg-body').textContent=body;
+  $('#dlg-cancel').textContent=cancel; $('#dlg-ok').textContent=ok;
+  $('#dlg-cancel').onclick=()=>d.close();
+  $('#dlg-ok').onclick=()=>{ d.close(); onOk(); };
+  d.onclose=()=>{ if(from?.isConnected) from.focus(); };
+  d.showModal(); $('#dlg-cancel').focus();
+}
+const stateParam = () => new URLSearchParams(location.search).get('state');
+function clearState(){ history.replaceState(null,'',location.pathname+location.hash); }
+const errorBox = (what, back) => `<div role="alert" class="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-red-200 bg-red-50 p-4 text-red-800">${icon('alert')}<span>${what} Check your connection and try again.</span><button type="button" id="retry" class="${B2}">Retry</button>${back?`<a class="${LINK}" href="#/requests">Back to supplier requests</a>`:''}</div>`;
+const skeleton = n => `<div aria-busy="true" aria-label="Loading" class="mt-4 space-y-2">${Array.from({length:n},()=>'<div aria-hidden="true" class="h-10 animate-pulse rounded bg-slate-100 motion-reduce:animate-none"></div>').join('')}</div>`;
+let loaded = false, loadTimer;
+/* returns true when the data region can render; otherwise paints skeleton or error */
+function ready(title, what, back){
+  const s=stateParam(), head=`<h1 class="text-2xl font-semibold">${title}</h1>`;
+  if(s==='error'){ main.innerHTML=head+errorBox(what,back); $('#retry').onclick=()=>{clearState();loaded=false;route();$('#main').focus();}; return false; }
+  if(s==='loading' || !loaded){ main.innerHTML=head+skeleton(8); if(s!=='loading') loadTimer=setTimeout(()=>{loaded=true;route();},400); return false; }
+  return true;
+}
+
+/* ---------- list ---------- */
+const view = {tab:'All', q:'', cat:'', page:1, size:10};
+function renderList(){
+  document.title='Supplier requests · Procurement';
+  if(!ready('Supplier requests',"Couldn't load supplier requests.")) return;
+  const rows = stateParam()==='empty' ? [] : DB;
+  const count = t => t==='All' ? rows.length : rows.filter(r=>r.status===t).length;
+  main.innerHTML = `
+  <div class="flex flex-wrap items-center justify-between gap-3"><h1 tabindex="-1" class="text-2xl font-semibold">Supplier requests</h1>
+    <a href="#/new/1" class="${B1}">${icon('plus')}New supplier</a></div>
+  <div class="mt-4 flex flex-wrap gap-1 border-b border-slate-200" role="group" aria-label="Filter by status">
+    ${['All','Draft','In approval','Approved','Rejected','Withdrawn'].map(t=>`<button type="button" data-tab="${t}" aria-pressed="${view.tab===t}" class="h-9 border-b-2 px-3 ${view.tab===t?'border-blue-700 font-medium':'border-transparent text-slate-600'}">${t} <span class="tabular-nums text-slate-600">${count(t)}</span></button>`).join('')}
+  </div>
+  <div class="mt-3 flex flex-wrap items-center gap-2">
+    <input id="q" type="search" value="${esc(view.q)}" aria-label="Search by supplier, reference or tax number" placeholder="Search supplier, reference, tax number" class="${INPUT} !w-72 max-w-full">
+    <select id="cat" aria-label="Category" class="${INPUT} !w-52"><option value="">All categories</option>${CATEGORIES.map(c=>`<option ${view.cat===c?'selected':''}>${c}</option>`).join('')}</select>
+    <div id="chips" class="flex flex-wrap items-center gap-2"></div>
+  </div>
+  <p id="count" role="status" class="mt-3 text-slate-600"></p>
+  <div id="results"></div>`;
+  const draw = () => {
+    const q=view.q.trim().toLowerCase();
+    const list = rows.filter(r=>(view.tab==='All'||r.status===view.tab)&&(!view.cat||r.company.category===view.cat)&&(!q||[r.id,r.company.legalName,r.company.taxId].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.updated.localeCompare(a.updated));
+    const pages=Math.max(1,Math.ceil(list.length/view.size)); view.page=Math.min(view.page,pages);
+    const start=(view.page-1)*view.size, shown=list.slice(start,start+view.size);
+    $('#chips').innerHTML = (q?`<button type="button" data-chip="q" class="h-6 rounded-full bg-slate-100 px-2 text-xs" aria-label="Remove search filter">Search: ${esc(view.q)} ×</button>`:'')+(view.cat?`<button type="button" data-chip="cat" class="h-6 rounded-full bg-slate-100 px-2 text-xs" aria-label="Remove category filter">${view.cat} ×</button>`:'')+(q||view.cat?`<button type="button" data-chip="all" class="h-6 ${LINK}">Clear all</button>`:'');
+    $('#count').textContent = `${list.length} request${list.length===1?'':'s'}`;
+    if(!list.length){
+      const first=!rows.length;
+      $('#results').innerHTML=`<div class="flex flex-col items-center gap-3 py-12 text-center">${icon(first?'building':'search','size-9 text-slate-500')}<p>${first?'No supplier requests yet. Requests you start or submit appear here.':'No requests match these filters.'}</p>${first?`<a href="#/new/1" class="${B2}">New supplier</a>`:`<button type="button" data-chip="reset" class="${B2}">Clear filters</button>`}</div>`;
+      return;
+    }
+    $('#results').innerHTML = `<div class="mt-2 overflow-x-auto rounded-md border border-slate-200"><table class="w-full whitespace-nowrap text-left"><thead class="bg-slate-50 text-slate-600"><tr>${['Reference','Supplier','Category','Country','Status','Requested by','Last changed','Action'].map(h=>`<th scope="col" class="h-10 px-3 font-medium">${h}</th>`).join('')}</tr></thead><tbody>
+      ${shown.map(r=>`<tr class="h-10 border-t border-slate-200 hover:bg-slate-50"><td class="px-3 tabular-nums"><a class="${LINK} inline-block py-1" href="#/requests/${r.id}">${r.id}</a></td><td class="max-w-[18rem] truncate px-3" title="${esc(nameOf(r))}">${esc(nameOf(r))}</td><td class="px-3">${esc(r.company.category||'—')}</td><td class="px-3">${COUNTRIES[r.company.country]?.name||'—'}</td><td class="px-3">${badge(r.status)}</td><td class="px-3">${esc(r.owner)}</td><td class="px-3 tabular-nums">${fDate(r.updated)}</td><td class="px-3">${r.owner===ME&&(r.status==='Draft'||r.status==='Rejected')?`<a class="${LINK} inline-flex h-6 items-center gap-1" href="#/edit/${r.id}/${r.status==='Draft'?1:5}" aria-label="${r.status==='Draft'?'Resume':'Fix'} ${r.id}">${icon('pencil')}${r.status==='Draft'?'Resume':'Fix'}</a>`:`<a class="${LINK} inline-block py-1" href="#/requests/${r.id}" aria-label="View ${r.id}">View</a>`}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="flex flex-wrap items-center justify-end gap-3 py-3"><span class="tabular-nums text-slate-600">${start+1}–${start+shown.length} of ${list.length}</span>
+      <label class="flex items-center gap-2">Rows per page <select id="size" class="${INPUT} !w-20">${[10,25,50].map(n=>`<option ${n===view.size?'selected':''}>${n}</option>`).join('')}</select></label>
+      <button type="button" id="prev" class="${B2}" aria-disabled="${view.page===1}">Previous</button><button type="button" id="next" class="${B2}" aria-disabled="${view.page===pages}">Next</button></div>`;
+    $('#size').onchange=e=>{view.size=+e.target.value;view.page=1;draw();$('#size').focus();};
+    $('#prev').onclick=()=>{if(view.page>1){view.page--;draw();$('#prev').focus();}};
+    $('#next').onclick=()=>{if(view.page<pages){view.page++;draw();$('#next').focus();}};
+  };
+  draw();
+  $('#q').oninput=e=>{view.q=e.target.value;view.page=1;draw();};
+  $('#cat').onchange=e=>{view.cat=e.target.value;view.page=1;draw();};
+  main.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{view.tab=b.dataset.tab;view.page=1;renderList();main.querySelector(`[data-tab="${view.tab}"]`).focus();});
+  const clearChip = e => { const c=e.target.closest('[data-chip]')?.dataset.chip; if(!c) return;
+    if(c!=='cat') view.q=''; if(c!=='q') view.cat=''; if(c==='reset') view.tab='All';
+    view.page=1; renderList(); $('#q').focus(); };
+  $('#chips').onclick=clearChip; $('#results').onclick=clearChip;
+}
+
+/* ---------- shared summary (review and record) ---------- */
+const dl = pairs => `<dl class="divide-y divide-slate-100">${pairs.map(([k,v])=>`<div class="grid gap-1 py-2 sm:grid-cols-[14rem_1fr]"><dt class="text-slate-600">${k}</dt><dd class="break-words">${v||'—'}</dd></div>`).join('')}</dl>`;
+const mask = b => { const l=b.account?b.account.slice(-4):b.last4; return l?'•••• '+l:''; };
+function docList(r){
+  const items=DOCS.filter(d=>r.docs[d.key]||d.req(r));
+  return `<ul class="divide-y divide-slate-100">${items.map(d=>{const f=r.docs[d.key]; return `<li class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2"><span class="w-64">${d.name}</span>${f?`<span class="break-all">${esc(f.name)}</span><span class="text-slate-600">${esc(f.name.split('.').pop().toUpperCase())} · ${fSize(f.size)}</span>${f.expiry?`<span class="${daysTo(f.expiry)<60?'text-amber-800':'text-slate-600'}">${expiryText(f.expiry)}</span>`:''}${fileLinks(f)}`:'<span class="text-red-700">Not attached</span>'}</li>`;}).join('')}</ul>`;
+}
+function fileLinks(f){ const u=FILES.get(f.fileId); return u?`<a class="${LINK}" href="${u}" target="_blank" rel="noopener" aria-label="Preview ${esc(f.name)}">Preview</a><a class="${LINK}" href="${u}" download="${esc(f.name)}" aria-label="Download ${esc(f.name)}">Download</a>`:''; }
+function sections(r){
+  const c=r.company,b=r.bank,cc=COUNTRIES[c.country];
+  return [
+    dl([['Legal name',esc(c.legalName)],['Trading name',esc(c.tradingName)],['Country',cc?.name],['Registration number',esc(c.regNo)],[cc?.tax||'Tax number',esc(c.taxId)],['Category',esc(c.category)],['Website',c.website?`<a class="${LINK}" target="_blank" rel="noopener" href="${esc(c.website)}">${esc(c.website)}</a>`:''],['Registered address',esc([c.address,c.city,c.postcode].filter(Boolean).join(', '))],['Expected annual spend',c.spend?new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(+c.spend):''],['Why this supplier',esc(c.reason)]]),
+    dl(r.contacts.map((p,i)=>[`${esc(p.name)||'Contact '+(i+1)}${i===r.primary?' <span class="ml-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-800">Primary</span>':''}`, [esc(p.role), p.email?`<a class="${LINK}" href="mailto:${esc(p.email)}">${esc(p.email)}</a>`:'', p.phone?`<a class="${LINK}" href="tel:${esc(p.phone.replace(/\s/g,''))}">${esc(p.phone)}</a>`:''].filter(Boolean).join(' · ')])),
+    dl([['Bank',esc([b.bankName,COUNTRIES[b.country]?.name].filter(Boolean).join(', '))],['Account holder',esc(b.holder)],[COUNTRIES[b.country]?.bank==='iban'?'IBAN':'Account number',mask(b)],...(b.routing?[['Routing number',esc(b.routing)]]:[]),['SWIFT/BIC',esc(b.swift)],['Currency',b.currency],['Payment terms',b.terms],['Remittance email',esc(b.remit)]]),
+    docList(r)
+  ];
+}
+
+/* ---------- record page ---------- */
+function renderDetail(id){
+  document.title=id+' · Supplier requests';
+  if(!ready(esc(id),`Couldn't load ${esc(id)}.`,true)) return;
+  const r=DB.find(x=>x.id===id);
+  if(!r || stateParam()==='empty'){ main.innerHTML=`<div class="flex flex-col items-center gap-3 py-16 text-center">${icon('search','size-9 text-slate-500')}<h1 class="text-base">Request ${esc(id)} does not exist. It may have been discarded.</h1><a class="${B2}" href="#/requests">Back to supplier requests</a></div>`; return; }
+  const mine=r.owner===ME, last=r.activity[0];
+  const action = mine&&r.status==='Draft' ? `<a class="${B1}" href="#/edit/${id}/1">${icon('pencil')}Resume draft</a>`
+    : mine&&r.status==='Rejected' ? `<a class="${B1}" href="#/edit/${id}/5">${icon('pencil')}Edit and resubmit</a>`
+    : mine&&r.status==='In approval' ? `<button type="button" id="withdraw" class="${B2}">${icon('undo')}Withdraw request</button>` : '';
+  const next = {'In approval':`Waiting for ${APPROVER}. ${esc(r.owner)} sees the decision here. Orders can be raised only after approval.`,
+    Rejected:`Rejected on ${fDateTime(last?.at)}. Reason: ${esc(r.reason)}`,
+    Approved:'Approved. The supplier can now be used on purchase orders.',
+    Draft:'Not submitted yet. Nobody has been asked to approve it.',
+    Withdrawn:'Withdrawn. No approval is pending.'}[r.status];
+  const s=sections(r);
+  main.innerHTML=`<div class="max-w-4xl pb-10">
+    <nav aria-label="Breadcrumb" class="text-slate-600"><a class="${LINK}" href="#/requests">Supplier requests</a> / ${id}</nav>
+    <div class="mt-2 flex flex-wrap items-center gap-3"><h1 tabindex="-1" class="text-2xl font-semibold">${esc(nameOf(r))}</h1>${badge(r.status)}<div class="ml-auto">${action}</div></div>
+    <p class="mt-1 text-slate-600">${id} · ${esc(r.company.category||'No category')} · Requested by ${esc(r.owner)} · Last changed by ${esc(last?.who||r.owner)} on ${fDateTime(r.updated)}</p>
+    <p class="mt-4 rounded-md border p-3 ${r.status==='Rejected'?'border-red-200 bg-red-50 text-red-800':'border-slate-200 bg-slate-50'}">${next}</p>
+    ${STEPS.slice(0,4).map((t,i)=>`<section class="mt-6"><h2 class="border-b border-slate-200 pb-1 text-base font-semibold">${t}</h2>${s[i]}</section>`).join('')}
+    <section class="mt-6"><h2 class="border-b border-slate-200 pb-1 text-base font-semibold">Activity</h2><ul>${r.activity.map(a=>`<li class="py-1.5"><span class="tabular-nums text-slate-600">${fDateTime(a.at)}</span> · ${esc(a.who)} · ${esc(a.what)}</li>`).join('')}</ul></section></div>`;
+  $('#withdraw')?.addEventListener('click',()=>ask(`Withdraw ${id}?`,`${nameOf(r)} will leave ${APPROVER}'s approval queue. A withdrawn request cannot be resubmitted.`,'Keep request','Withdraw request',()=>{
+    r.status='Withdrawn'; r.updated=new Date().toISOString(); r.activity.unshift({at:r.updated,who:ME,what:'Withdrawn'}); persist(); renderDetail(id); main.querySelector('h1').focus(); toast(`${id} withdrawn`);
+  }));
+}
+
+/* ---------- wizard ---------- */
+let W = null;
+const snap = r => JSON.stringify([r.company,r.contacts,r.primary,r.bank,r.docs]);
+const isDirty = () => !!W && snap(W.rec)!==W.saved;
+const get = (o,p) => p.split('.').reduce((a,k)=>a?.[k],o);
+const set = (o,p,v) => { const k=p.split('.'), last=k.pop(); k.reduce((a,x)=>a[x],o)[last]=v; };
+const fid = k => 'f-'+k.replace(/\./g,'-');
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const norm = s => (s||'').replace(/[\s.]/g,'').toUpperCase();
+function ibanOk(v){ const s=norm(v); if(!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return false;
+  let m=0; for(const ch of s.slice(4)+s.slice(0,4)) for(const d of String(parseInt(ch,36))) m=(m*10+ +d)%97; return m===1; }
+const duplicateOf = r => r.company.taxId && DB.find(x=>x.id!==r.id && x.status!=='Withdrawn' && x.status!=='Rejected' && norm(x.company.taxId)===norm(r.company.taxId));
+
+function validate(step, r){
+  const out=[], c=r.company, b=r.bank, cc=COUNTRIES[c.country];
+  const add=(key,label,msg)=>out.push({key,label,msg,step});
+  const need=(key,label,msg)=>{ if(!String(get(r,key)||'').trim()){ add(key,label,msg||`Enter the ${label.toLowerCase()}`); return false;} return true; };
+  if(step===1){
+    need('company.legalName','Legal name');
+    need('company.country','Country','Choose the country');
+    need('company.category','Category','Choose a category');
+    need('company.regNo','Registration number');
+    const label=cc?.tax||'Tax number';
+    if(need('company.taxId',label,`Enter the ${label}`) && cc){
+      if(!cc.re.test(norm(c.taxId))) add('company.taxId',label,`Use ${cc.hint}, for example ${cc.ex}`);
+      else { const d=duplicateOf(r); if(d) add('company.taxId',label,`Already used by ${nameOf(d)} (${d.id}, ${d.status}). Check that request before adding a new one`); }
+    }
+    if(c.website && !/^https?:\/\/[^\s]+\.[^\s]+$/.test(c.website)) add('company.website','Website','Start with https://, for example https://company.com');
+    need('company.address','Street address'); need('company.city','City');
+    if(c.spend && !(+c.spend>0)) add('company.spend','Expected annual spend','Enter an amount above 0');
+    need('company.reason','Reason for adding','Say why this supplier is needed');
+  }
+  if(step===2) r.contacts.forEach((p,i)=>{ const n=`Contact ${i+1}`;
+    need(`contacts.${i}.name`,`${n} name`); need(`contacts.${i}.role`,`${n} role`,'Choose a role');
+    if(need(`contacts.${i}.email`,`${n} email`) && !EMAIL.test(p.email)) add(`contacts.${i}.email`,`${n} email`,'Enter an email like name@company.com');
+    if(p.phone && !/^\+?[\d\s()-]{7,20}$/.test(p.phone)) add(`contacts.${i}.phone`,`${n} phone`,'Use digits, spaces, ( ) - and an optional leading +');
+  });
+  if(step===3){
+    const bc=COUNTRIES[b.country], type=bc?.bank;
+    need('bank.country','Bank country','Choose the bank country'); need('bank.bankName','Bank name'); need('bank.holder','Account holder');
+    const label=type==='iban'?'IBAN':'Account number';
+    if(!b.account){ if(!b.last4) add('bank.account',label,`Enter the ${type==='iban'?'IBAN':'account number'}`); }
+    else if(type==='iban'){ const s=norm(b.account); if(!ibanOk(s) || !s.startsWith(b.country) || s.length!==bc.len) add('bank.account',label,`Check the IBAN. A ${bc.name} IBAN starts ${b.country}, has ${bc.len} characters and passes its check digits`); }
+    else if(!/^\d{6,20}$/.test(norm(b.account).replace(/-/g,''))) add('bank.account',label,'Enter 6 to 20 digits');
+    if(type==='routing' && need('bank.routing','Routing number') && !/^\d{9}$/.test(b.routing)) add('bank.routing','Routing number','Enter 9 digits');
+    if(need('bank.swift','SWIFT/BIC') && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(norm(b.swift))) add('bank.swift','SWIFT/BIC','Enter 8 or 11 characters, for example DEUTDEFF');
+    need('bank.currency','Currency','Choose a currency'); need('bank.terms','Payment terms','Choose payment terms');
+    if(need('bank.remit','Remittance email') && !EMAIL.test(b.remit)) add('bank.remit','Remittance email','Enter an email like accounts@company.com');
+  }
+  if(step===4) DOCS.forEach(d=>{ const f=r.docs[d.key];
+    if(!f){ if(d.req(r)) add('docs.'+d.key,d.name,'Attach this document'); return; }
+    if(d.expiry){ if(!f.expiry) add(`docs.${d.key}.expiry`,d.name+' expiry date','Enter the expiry date');
+      else if(daysTo(f.expiry)<0) add(`docs.${d.key}.expiry`,d.name+' expiry date','This document has expired. Ask the supplier for a current one'); }
+  });
+  return out;
+}
+const allErrors = r => [1,2,3,4].flatMap(s=>validate(s,r));
+
+const errLine = k => `<p id="${fid(k)}-err" class="flex min-h-5 items-start gap-1 text-red-700"></p>`;
+function field(key,label,o={}){
+  const id=fid(key), v=get(W.rec,key)??'';
+  const attrs=`id="${id}" name="${key}" aria-describedby="${o.help?id+'-help ':''}${id}-err" ${o.req?'aria-required="true"':''}`;
+  const control = o.options ? `<select ${attrs} class="${INPUT}"><option value="">Choose…</option>${o.options.map(x=>{const[val,txt]=Array.isArray(x)?x:[x,x];return `<option value="${val}" ${val===v?'selected':''}>${txt}</option>`;}).join('')}</select>`
+    : o.area ? `<textarea ${attrs} rows="3" maxlength="500" class="w-full rounded border border-slate-300 p-2">${esc(v)}</textarea>`
+    : `<input ${attrs} type="${o.type||'text'}" value="${esc(v)}" class="${INPUT}" autocomplete="off" ${o.extra||''} ${o.ph?`placeholder="${esc(o.ph)}"`:''}>`;
+  return `<div class="${o.w||'max-w-xl'}"><label for="${id}" class="mb-1 block font-medium"><span id="${id}-label">${label}</span>${o.req?' <span aria-hidden="true">*</span>':''}</label>${control}${o.help?`<p id="${id}-help" class="mt-1 text-slate-600">${o.help}</p>`:''}${errLine(key)}</div>`;
+}
+function showError(key){
+  const step=W.step, err=validate(step,W.rec).find(e=>e.key===key), p=document.getElementById(fid(key)+'-err');
+  if(!p) return;
+  p.innerHTML=err?icon('alert','mt-0.5 size-4')+`<span>${esc(err.msg)}</span>`:'';
+  document.getElementById(fid(key))?.setAttribute('aria-invalid',!!err);
+}
+
+function contactsHtml(){
+  return W.rec.contacts.map((p,i)=>`<fieldset class="border-b border-slate-200 pb-3"><legend class="mb-2 text-base font-semibold">Contact ${i+1}</legend><div class="space-y-1">
+    ${field(`contacts.${i}.name`,'Full name',{req:true})}${field(`contacts.${i}.role`,'Role',{req:true,options:ROLES,w:'max-w-xs'})}
+    ${field(`contacts.${i}.email`,'Email',{req:true,type:'email'})}${field(`contacts.${i}.phone`,'Phone',{type:'tel',w:'max-w-xs',ph:'+44 20 7946 0123'})}
+    <div class="flex flex-wrap items-center gap-4"><label class="flex min-h-6 items-center gap-2"><input type="radio" name="primary" value="${i}" class="size-4" ${i===W.rec.primary?'checked':''}>Primary contact</label>
+    ${W.rec.contacts.length>1?`<button type="button" data-remove="${i}" class="h-6 ${LINK}">Remove contact ${i+1}</button>`:''}</div></div></fieldset>`).join('');
+}
+function docHtml(d){
+  const f=W.rec.docs[d.key], k='docs.'+d.key, req=d.req(W.rec);
+  return `<li data-doc="${d.key}" class="rounded-md border border-slate-200 p-3">
+    <div class="flex flex-wrap items-center gap-2"><h3 class="font-medium">${d.name}</h3><span class="text-slate-600">${req?'Required':'Optional'}</span></div>
+    ${d.note?`<p class="text-slate-600">${d.note}</p>`:''}
+    ${f?`<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">${icon('check','size-4 text-green-700')}<span class="break-all">${esc(f.name)}</span><span class="text-slate-600">${fSize(f.size)}</span>${fileLinks(f)}<button type="button" data-unfile="${d.key}" class="h-6 ${LINK}" aria-label="Remove ${esc(f.name)}">Remove</button></div>
+      ${d.expiry?`<div class="mt-2">${field(k+'.expiry','Expiry date',{req:true,type:'date',w:'w-44',extra:'min="2020-01-01" max="2099-12-31"'})}<p id="exp-${d.key}" class="${f.expiry&&daysTo(f.expiry)>=0&&daysTo(f.expiry)<60?'text-amber-800':'text-slate-600'}">${f.expiry?expiryText(f.expiry):''}</p></div>`:''}`
+    :`<div class="mt-2"><button type="button" id="${fid(k)}" data-pick="${d.key}" class="${B2}" aria-describedby="${fid(k)}-err">Choose file</button><span class="ml-2 text-slate-600">or drop it here</span><input type="file" data-file="${d.key}" accept=".pdf,.jpg,.jpeg,.png" class="hidden" aria-label="${d.name}"></div>`}
+    ${errLine(k)}</li>`;
+}
+const docsHtml = () => DOCS.map(docHtml).join('');
+
+function reviewHtml(){
+  const s=sections(W.rec), errs=allErrors(W.rec);
+  return `<p class="text-slate-600">Check the details, then submit to ${APPROVER}. You can't edit a request while it is in approval.</p>
+  ${STEPS.slice(0,4).map((t,i)=>{const n=errs.filter(e=>e.step===i+1).length;return `<section><div class="flex flex-wrap items-center gap-3 border-b border-slate-200 pb-1"><h3 class="text-base font-semibold">${t}</h3>${n?`<span class="inline-flex items-center gap-1 text-red-700">${icon('alert')}${n} to fix</span>`:''}<button type="button" data-edit="${i+1}" class="ml-auto h-6 ${LINK}" aria-label="Edit ${t}">Edit</button></div>${s[i]}</section>`;}).join('')}`;
+}
+
+function stepBody(n){
+  const c=W.rec.company, b=W.rec.bank, cc=COUNTRIES[c.country];
+  const countries=Object.entries(COUNTRIES).map(([k,v])=>[k,v.name]);
+  if(n===1) return [
+    field('company.legalName','Legal name',{req:true,help:'Exactly as on the registration certificate.'}),
+    field('company.tradingName','Trading name',{}),
+    field('company.country','Country of registration',{req:true,options:countries,w:'max-w-xs'}),
+    field('company.regNo','Registration number',{req:true,w:'max-w-xs'}),
+    field('company.taxId',cc?.tax||'Tax number',{req:true,w:'max-w-xs',ph:cc?.ex,help:'Checked against existing suppliers to prevent duplicates.'}),
+    field('company.category','Category',{req:true,options:CATEGORIES,w:'max-w-xs'}),
+    field('company.website','Website',{type:'url',ph:'https://company.com'}),
+    field('company.address','Street address',{req:true}),
+    `<div class="flex max-w-xl flex-wrap gap-3">${field('company.city','City',{req:true,w:'w-64'})}${field('company.postcode','Postal code',{w:'w-32'})}</div>`,
+    field('company.spend','Expected annual spend (EUR)',{type:'number',w:'w-48',extra:'min="0" step="1" inputmode="numeric"'}),
+    field('company.reason','Reason for adding',{req:true,area:true,help:'The approver reads this. What will you buy, and why from them?'})
+  ].join('');
+  if(n===2) return `<p class="text-slate-600">Add the people your team will deal with. The primary contact receives purchase orders.</p><div id="contacts" class="space-y-4">${contactsHtml()}</div><button type="button" id="add-contact" class="${B2}">Add contact</button>`;
+  if(n===3) { const t=COUNTRIES[b.country]?.bank; return [
+    field('bank.country','Bank country',{req:true,options:countries,w:'max-w-xs'}),
+    field('bank.bankName','Bank name',{req:true}),
+    field('bank.holder','Account holder',{req:true}),
+    `<p id="holder-warn" class="flex max-w-xl items-start gap-1 text-amber-800"></p>`,
+    field('bank.account',t==='iban'?'IBAN':'Account number',{req:!b.last4,help:b.last4?`An account ending ${esc(b.last4)} is on file. Leave blank to keep it.`:'Copy it from the bank letter, not from an email.'}),
+    `<div id="routing-wrap" ${t==='routing'?'':'hidden'}>${field('bank.routing','Routing number',{req:true,w:'w-48'})}</div>`,
+    field('bank.swift','SWIFT/BIC',{req:true,w:'w-48',ph:'DEUTDEFF'}),
+    field('bank.currency','Currency',{req:true,options:CURRENCIES,w:'w-40'}),
+    field('bank.terms','Payment terms',{req:true,options:TERMS,w:'w-40',help:'Days after the invoice date.'}),
+    field('bank.remit','Remittance email',{req:true,type:'email',help:'Payment advice is sent here.'})
+  ].join(''); }
+  if(n===4) return `<p class="text-slate-600">PDF, JPG or PNG, up to 10 MB each.</p><ul id="docs" class="max-w-2xl space-y-3">${docsHtml()}</ul>`;
+  return reviewHtml();
+}
+
+function holderWarn(){
+  const el=$('#holder-warn'); if(!el) return;
+  const clean=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const h=W.rec.bank.holder, l=W.rec.company.legalName;
+  el.innerHTML = h&&l&&clean(h)!==clean(l) ? icon('warn','mt-0.5 size-4')+`<span>This differs from the legal name "${esc(l)}". The approver will ask why, so check it against the bank letter.</span>` : '';
+}
+
+function renderWizard(id, step){
+  clearTimeout(loadTimer);
+  if(!W || W.id!==id){
+    const found=id&&DB.find(r=>r.id===id);
+    if(id && (!found || found.owner!==ME || !['Draft','Rejected'].includes(found.status))){ location.replace('#/requests/'+id); return; }
+    const rec=found?structuredClone(found):blank();
+    W={id, rec, saved:snap(rec), reached: found?5:1, back:false, savedAt:''};
+  }
+  step=Math.min(Math.max(step||1,1),5);
+  if(step>W.reached){ step=W.reached; history.replaceState(null,'',wizHash(step)); }
+  W.step=step; W.hash=wizHash(step); if(step===5) W.back=false;
+  document.title=`${STEPS[step-1]} · New supplier`;
+  const primary = step===5?'Submit for approval': W.back?'Back to review':`Next: ${STEPS[step].toLowerCase()}`;
+  main.innerHTML=`<div class="max-w-3xl">
+    <nav aria-label="Breadcrumb" class="text-slate-600"><a class="${LINK}" href="#/requests">Supplier requests</a> / ${W.id||'New supplier'}</nav>
+    <div class="mt-2 flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">${W.id?esc(nameOf(W.rec)):'New supplier'}</h1>${W.id?badge(W.rec.status):''}
+      ${W.id&&W.rec.status==='Draft'?`<button type="button" id="discard" class="${B2} ml-auto text-red-700">${icon('trash')}Discard draft</button>`:''}</div>
+    ${W.rec.status==='Rejected'?`<p class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">Rejected: ${esc(W.rec.reason)}</p>`:''}
+    <ol aria-label="Steps" class="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-200 pb-3">${STEPS.map((t,i)=>{const n=i+1, bad=n<5&&n<=W.reached&&n!==step&&validate(n,W.rec).length;
+      const inner=`<span class="flex size-6 items-center justify-center rounded-full border text-xs ${n===step?'border-blue-700 bg-blue-700 text-white':'border-slate-400'}">${n}</span><span>${t}${bad?' <span class="text-red-700">(incomplete)</span>':''}</span>`;
+      return `<li>${n===step?`<span aria-current="step" class="flex items-center gap-2 font-medium">${inner}</span>`:n<=W.reached?`<a href="${wizHash(n)}" class="flex items-center gap-2 hover:underline">${inner}</a>`:`<span class="flex items-center gap-2 text-slate-600">${inner}</span>`}</li>`;}).join('')}</ol>
+    <form id="form" novalidate class="mt-4">
+      <div id="summary" role="status"></div>
+      <div id="banner" role="alert"></div>
+      <h2 id="step-h" tabindex="-1" class="text-base font-semibold">Step ${step} of 5: ${STEPS[step-1]}</h2>
+      ${step<5?'<p class="mb-3 text-slate-600">* Required</p>':''}
+      <div class="${step===5?'space-y-6 pt-2':step===2||step===4?'space-y-3':'space-y-1'} pb-8">${stepBody(step)}</div>
+      <div class="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3">
+        ${step>1?`<a href="${wizHash(step-1)}" class="${B2} mr-auto">Back</a>`:''}
+        <span id="dirty" role="status" class="text-slate-600"></span>
+        <a href="#/requests" class="${B2}">Cancel</a>
+        <button type="button" id="save" class="${B2}">Save draft</button>
+        <button type="submit" id="next" class="${B1}">${primary}</button>
+      </div>
+    </form></div>`;
+  updateDirty(); holderWarn(); bindWizard();
+  $('#step-h').focus(); window.scrollTo(0,0);
+  $('#announce').textContent=`Step ${step} of 5: ${STEPS[step-1]}`;
+}
+const wizHash = n => W.id?`#/edit/${W.id}/${n}`:`#/new/${n}`;
+function updateDirty(){
+  const el=$('#dirty'); if(!el||!W) return;
+  const html=isDirty()?'<span aria-hidden="true" class="mr-1.5 inline-block size-1.5 rounded-full bg-amber-600"></span>Unsaved changes':W.savedAt?`Draft saved ${W.savedAt}`:'';
+  if(el.innerHTML!==html) el.innerHTML=html;
+}
+function summary(errs){
+  $('#summary').innerHTML = errs.length<3?'':`<div class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-red-800"><p class="font-medium">${errs.length} fields need attention</p><ul class="mt-1 list-disc pl-5">${errs.map(e=>`<li><button type="button" data-jump="${e.key}" data-step="${e.step}" class="min-h-6 text-left underline">${W.step===5?STEPS[e.step-1]+' · ':''}${esc(e.label)}: ${esc(e.msg)}</button></li>`).join('')}</ul></div>`;
+}
+const focusKey = k => (document.getElementById(fid(k)) || document.getElementById(fid(k.replace(/\.expiry$/,''))))?.focus();
+function goStep(n){ location.hash=wizHash(n); }
+function refreshContacts(){ $('#contacts').innerHTML=contactsHtml(); updateDirty(); }
+function refreshDoc(key){ main.querySelector(`[data-doc="${key}"]`).outerHTML=docHtml(DOCS.find(d=>d.key===key)); updateDirty(); }
+function attach(key,file){
+  const p=document.getElementById(fid('docs.'+key)+'-err');
+  const bad = !/\.(pdf|jpe?g|png)$/i.test(file.name) ? `${file.name} is not a PDF, JPG or PNG file` : file.size>10*1048576 ? `${file.name} is ${fSize(file.size)}. The limit is 10 MB` : !file.size?`${file.name} is empty`:'';
+  if(bad){ p.innerHTML=icon('alert','mt-0.5 size-4')+`<span>${esc(bad)}</span>`; return; }
+  const fileId=key+Date.now(); FILES.set(fileId,URL.createObjectURL(file));
+  W.rec.docs[key]={name:file.name,size:file.size,expiry:'',fileId,local:true};
+  refreshDoc(key);
+  main.querySelector(`[data-unfile="${key}"]`).focus();
+  $('#announce').textContent=`${file.name} attached`;
+}
+function save(){
+  const r=W.rec, now=new Date().toISOString();
+  if(!r.company.legalName.trim()){ if(W.step!==1){ goStep(1); setTimeout(()=>{showError('company.legalName');focusKey('company.legalName');},50);} else {showError('company.legalName');focusKey('company.legalName');} return; }
+  const fresh=!W.id;
+  if(fresh){ W.id=r.id=nextId(); r.activity=[{at:now,who:ME,what:'Draft created'}]; }
+  if(r.status==='Rejected'){ r.status='Draft'; r.activity.unshift({at:now,who:ME,what:'Reopened as draft'}); }
+  r.updated=now; upsert(r); persist();
+  W.saved=snap(r); W.savedAt=fDateTime(now).split(' ')[1]; W.hash=wizHash(W.step);
+  history.replaceState(null,'',W.hash);
+  renderWizard(W.id,W.step); $('#save').focus();
+  toast(`Draft ${r.id} saved for ${nameOf(r)}`);
+}
+const nextId = () => 'SR-2026-0'+(Math.max(147,...DB.map(r=>+r.id.slice(-3)))+1);
+function upsert(r){ const i=DB.findIndex(x=>x.id===r.id), c=structuredClone(r); i<0?DB.push(c):DB[i]=c; }
+
+function submit(){
+  const btn=$('#next'); if(btn.getAttribute('aria-disabled')==='true') return;
+  const errs=allErrors(W.rec);
+  if(errs.length){ summary(errs);
+    if(errs.length<3) $('#banner').innerHTML=`<p class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">Fix before submitting: ${errs.map(e=>`<button type="button" data-jump="${e.key}" data-step="${e.step}" class="min-h-6 underline">${esc(e.label)}</button>`).join(', ')}</p>`;
+    main.querySelector('[data-jump]').focus(); window.scrollTo(0,0); return; }
+  $('#banner').innerHTML=''; btn.setAttribute('aria-disabled','true'); btn.innerHTML=icon('spin','size-4 animate-spin')+'Submit for approval';
+  const current=W;
+  setTimeout(()=>{
+    if(W!==current || !btn.isConnected) return;
+    if(new URLSearchParams(location.search).has('fail')){
+      btn.removeAttribute('aria-disabled'); btn.textContent='Submit for approval';
+      $('#banner').innerHTML=`<p class="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-red-800">${icon('alert')}Couldn't submit the request. Your entries are kept. <button type="submit" class="${B2}">Retry</button></p>`;
+      history.replaceState(null,'',location.pathname+location.hash); window.scrollTo(0,0); return; }
+    const r=W.rec, now=new Date().toISOString(), again=r.status==='Rejected'||r.activity.some(a=>a.what.startsWith('Rejected'));
+    if(!r.id) r.id=nextId();
+    r.status='In approval'; r.updated=now; delete r.reason;
+    r.activity.unshift({at:now,who:ME,what:again?'Resubmitted for approval':'Submitted for approval'});
+    if(r.bank.account) r.bank.last4=norm(r.bank.account).slice(-4);
+    r.bank.account='';
+    upsert(r); persist(); W=null;
+    location.hash='#/requests/'+r.id; toast(`${r.id} for ${nameOf(r)} submitted for approval`);
+  },700);
+}
+
+function bindWizard(){
+  const form=$('#form');
+  const onValue = e => {
+    const el=e.target, key=el.name;
+    if(el.type==='file'){ if(e.type==='change'&&el.files[0]) attach(el.dataset.file,el.files[0]); return; }
+    if(key==='primary'){ W.rec.primary=+el.value; updateDirty(); return; }
+    if(!key) return;
+    if(get(W.rec,key)===el.value) return;
+    set(W.rec,key,el.value);
+    if(key==='company.country'){ const cc=COUNTRIES[el.value];
+      $('#'+fid('company.taxId')+'-label').textContent=cc?.tax||'Tax number';
+      $('#'+fid('company.taxId')).placeholder=cc?.ex||'';
+      if(cc && !W.rec.bank.bankName){ W.rec.bank.country=el.value; W.rec.bank.currency=cc.cur; }
+      if($('#'+fid('company.taxId')).value) showError('company.taxId'); }
+    if(key==='bank.country'){ const t=COUNTRIES[el.value]?.bank;
+      $('#'+fid('bank.account')+'-label').textContent=t==='iban'?'IBAN':'Account number';
+      $('#routing-wrap').hidden=t!=='routing'; if(t!=='routing'){ W.rec.bank.routing=''; $('#'+fid('bank.routing')).value=''; }
+      if(W.rec.bank.account) showError('bank.account'); }
+    if(key.endsWith('.expiry')){ const k=key.split('.')[1], p=$('#exp-'+k); p.textContent=el.value&&el.value>'2000'?expiryText(el.value):'';
+      p.className=el.value&&daysTo(el.value)>=0&&daysTo(el.value)<60?'text-amber-800':'text-slate-600'; }
+    if(el.getAttribute('aria-invalid')==='true') showError(key);
+    holderWarn(); updateDirty();
+  };
+  form.addEventListener('input',onValue); form.addEventListener('change',onValue);
+  form.addEventListener('focusout',e=>{ if(W && e.target.name && e.target.name!=='primary' && e.target.type!=='file' && e.target.isConnected) showError(e.target.name); });
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(W.step===5) return submit();
+    const errs=validate(W.step,W.rec);
+    summary(errs);
+    if(errs.length){ errs.forEach(x=>showError(x.key)); focusKey(errs[0].key); return; }
+    if(W.back){ goStep(5); return; }
+    W.reached=Math.max(W.reached,W.step+1); goStep(W.step+1);
+  });
+  form.addEventListener('click',e=>{
+    const t=e.target.closest('button'); if(!t) return;
+    const d=t.dataset;
+    if(d.edit){ W.back=true; goStep(+d.edit); }
+    if(d.jump){ const s=+d.step;
+      if(s===W.step){ focusKey(d.jump); return; }
+      W.back=W.step===5; goStep(s); setTimeout(()=>{ validate(s,W.rec).forEach(x=>showError(x.key)); focusKey(d.jump); },50); }
+    if(t.id==='add-contact'){ W.rec.contacts.push({name:'',role:'',email:'',phone:''}); refreshContacts(); focusKey(`contacts.${W.rec.contacts.length-1}.name`); }
+    if(d.remove!==undefined){ const i=+d.remove, before=structuredClone([W.rec.contacts,W.rec.primary]), who=W.rec.contacts[i].name||`Contact ${i+1}`;
+      W.rec.contacts.splice(i,1); if(W.rec.primary===i) W.rec.primary=0; else if(W.rec.primary>i) W.rec.primary--;
+      refreshContacts(); focusKey(`contacts.${Math.min(i,W.rec.contacts.length-1)}.name`);
+      const owner=W; toast(`${who} removed`,()=>{ if(W!==owner||W.step!==2) return; [W.rec.contacts,W.rec.primary]=before; refreshContacts(); focusKey(`contacts.${i}.name`); }); }
+    if(d.pick) main.querySelector(`[data-file="${d.pick}"]`).click();
+    if(d.unfile){ const k=d.unfile, old=W.rec.docs[k], owner=W; delete W.rec.docs[k]; refreshDoc(k); focusKey('docs.'+k);
+      toast(`${old.name} removed`,()=>{ if(W!==owner||W.step!==4) return; W.rec.docs[k]=old; refreshDoc(k); main.querySelector(`[data-unfile="${k}"]`).focus(); }); }
+  });
+  $('#save').onclick=save;
+  const drop=$('#docs');
+  if(drop){ drop.addEventListener('dragover',e=>e.preventDefault());
+    drop.addEventListener('drop',e=>{ e.preventDefault(); const li=e.target.closest('[data-doc]'), f=e.dataTransfer.files[0]; if(li&&f) attach(li.dataset.doc,f); }); }
+  $('#discard')?.addEventListener('click',()=>ask(`Discard draft ${W.id}?`,`All details and attached documents for ${nameOf(W.rec)} will be deleted. This cannot be undone.`,'Keep draft','Discard draft',()=>{
+    const id=W.id; DB=DB.filter(r=>r.id!==id); persist(); W=null; location.hash='#/requests'; toast(`Draft ${id} discarded`); }));
+}
+
+/* ---------- router and leave guard ---------- */
+function route(){
+  clearTimeout(loadTimer);
+  const p=(location.hash||'#/requests').slice(2).split('/');
+  const wizard = p[0]==='new'||p[0]==='edit';
+  const id = p[0]==='edit'?p[1]:null;
+  if(W && !(wizard && W.id===id)){
+    if(isDirty()){
+      const target=location.hash, leaving=W;
+      history.replaceState(null,'',W.hash);
+      ask('Leave without saving?',`Changes to ${nameOf(leaving.rec)} since the last save will be lost.`,'Stay','Leave page',()=>{ W=null; location.hash=target; });
+      return;
+    }
+    W=null;
+  }
+  if(wizard) return renderWizard(id, +(p[0]==='new'?p[1]:p[2]));
+  if(p[1]) renderDetail(p[1]); else renderList();
+}
+let lastHash=location.hash;
+window.addEventListener('hashchange',()=>{ if(location.hash==='#main'){ history.replaceState(null,'',lastHash||'#/requests'); main.focus(); return; }
+  route(); lastHash=location.hash; if(!W) main.querySelector('h1')?.focus(); });
+$('#skip').addEventListener('click',e=>{ e.preventDefault(); main.focus(); });
+window.addEventListener('beforeunload',e=>{ if(isDirty()){ e.preventDefault(); e.returnValue=''; } });
+document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
+route();
+</script>
+</body>
+</html>

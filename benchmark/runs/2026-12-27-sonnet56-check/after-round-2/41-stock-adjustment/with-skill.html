@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock count CNT-2026-0418 · Kestrel Supply Co.</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden]{display:none!important}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  :focus-visible{outline:2px solid #1d4ed8;outline-offset:1px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:4px;border:1px solid #cbd5e1;background:#fff;font-size:14px;font-weight:500;white-space:nowrap}
+  .btn:hover{background:#f8fafc}
+  .btn-primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.btn-primary:hover{background:#1e40af}
+  .btn-danger{background:#b91c1c;border-color:#b91c1c;color:#fff}.btn-danger:hover{background:#991b1b}
+  .btn[aria-disabled="true"]{opacity:.75;cursor:default}
+  .field{height:32px;border:1px solid #94a3b8;border-radius:4px;background:#fff;padding:0 8px;font-size:14px}
+  .field[aria-invalid="true"]{border-color:#b91c1c;border-width:2px}
+  .field:disabled{background:#f1f5f9;color:#475569;border-color:#cbd5e1}
+  .badge{display:inline-block;border-radius:9999px;padding:1px 8px;font-size:12px;font-weight:500;white-space:nowrap}
+  .neutral{background:#f1f5f9;color:#334155}.info{background:#eff6ff;color:#1e40af}.success{background:#f0fdf4;color:#166534}.warning{background:#fffbeb;color:#92400e}.danger{background:#fef2f2;color:#991b1b}
+  th,td{padding-left:8px;padding-right:8px;white-space:nowrap}
+  dialog{border:0;border-radius:8px;padding:0;width:min(480px,92vw);box-shadow:0 20px 50px rgba(15,23,42,.3)}
+  dialog::backdrop{background:rgba(15,23,42,.45)}
+  .skel{background:#e2e8f0;border-radius:4px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.5}}
+  .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .7s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+  @media (pointer:coarse){.btn,.field{height:40px}}
+  #printArea{display:none}
+  @media print{
+    body>*:not(#printArea){display:none!important}
+    #printArea{display:block;font-size:11px;color:#000}
+    #printArea table{width:100%;border-collapse:collapse}
+    #printArea th,#printArea td{border:1px solid #000;padding:4px 6px;white-space:normal}
+    #printArea thead{display:table-header-group}#printArea tr{break-inside:avoid}
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 text-sm">
+<div class="min-h-screen flex flex-col">
+  <div class="bg-white border-b border-slate-200 px-4 sm:px-6 h-12 flex items-center justify-between">
+    <span class="font-semibold">Kestrel Supply Co.</span>
+    <span class="text-slate-600">Tomasz Werel · Warehouse clerk</span>
+  </div>
+  <main id="main" class="flex-1 px-4 sm:px-6 py-4"></main>
+  <div id="bar" class="sticky bottom-0 z-10 border-t border-slate-200 bg-white px-4 sm:px-6 py-2" hidden></div>
+</div>
+<div id="toast" class="fixed right-4 bottom-20 z-20" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlgTitle"></dialog>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+/* Approval rule: a line goes to a supervisor when its difference is worth more than LIMIT_VALUE,
+   or is more than LIMIT_PCT of the system quantity. */
+const LIMIT_VALUE = 250, LIMIT_PCT = 0.10;
+const SHEET = { id:'CNT-2026-0418', site:'Main warehouse', opened:'12/27/2026 07:45' };
+const KEY = 'kestrel.count.' + SHEET.id;
+const REASONS = ['Damaged','Expired','Lost or missing','Found stock','Receipt not booked','Issue not booked','Put away in wrong bin','Earlier count error','Other'];
+const WHOLE = ['ea','box','pack','roll','pair','case'];
+
+const ITEMS = `FST-1001|Hex bolt M8 x 40 zinc, box of 100|A-01-01|box|12.40|64
+FST-1002|Hex bolt M10 x 60 zinc, box of 50|A-01-02|box|14.85|38
+FST-1010|Flange nut M8, box of 200|A-01-03|box|9.10|52
+FST-1015|Flat washer M10 stainless, box of 500|A-01-04|box|18.75|21
+FST-1022|Wood screw 5 x 50, box of 200|A-02-01|box|11.30|47
+FST-1030|Drywall anchor kit, 100 pieces|A-02-02|pack|7.95|85
+FST-1041|Threaded rod M12 x 1 m|A-02-03|ea|4.60|120
+FST-1055|Cable tie 300 mm black, pack of 100|A-03-01|pack|5.20|140
+FST-1060|Hose clamp 25-40 mm, pack of 10|A-03-02|pack|8.40|33
+SAF-2001|Nitrile gloves size L, box of 100|A-04-01|box|13.50|96
+SAF-2002|Nitrile gloves size XL, box of 100|A-04-02|box|13.50|58
+SAF-2010|Cut-resistant gloves level C|A-04-03|pair|6.80|144
+SAF-2020|Safety glasses, clear lens|B-01-01|ea|3.95|210
+SAF-2031|Hard hat, vented, white|B-01-02|ea|17.20|42
+SAF-2040|Hi-vis vest class 2, size L|B-01-03|ea|8.60|75
+SAF-2052|Ear defenders SNR 31|B-01-04|ea|19.90|28
+SAF-2060|FFP2 respirator, box of 20|B-02-01|box|22.40|40
+SAF-2071|First aid kit refill|B-02-02|ea|31.00|12
+ELE-3001|Copper cable 3 x 2.5 mm²|B-03-01|m|2.15|850
+ELE-3008|LED tube 1200 mm 18 W|B-03-02|ea|6.75|164
+ELE-3012|LED high bay light 150 W|B-03-03|ea|84.00|18
+ELE-3020|Circuit breaker 16 A, type C|B-04-01|ea|9.40|66
+ELE-3033|Extension reel 25 m|B-04-02|ea|42.50|14
+ELE-3040|AA alkaline battery, pack of 40|B-04-03|pack|15.80|53
+ELE-3051|Insulation tape 19 mm black|C-01-01|roll|0.95|320
+PKG-4001|Shipping carton 400 x 300 x 300|C-01-02|ea|1.35|1240
+PKG-4002|Shipping carton 600 x 400 x 400|C-01-03|ea|2.45|680
+PKG-4010|Packing tape 48 mm clear|C-02-01|roll|1.60|415
+PKG-4015|Stretch wrap 500 mm x 300 m|C-02-02|roll|11.90|72
+PKG-4020|Bubble wrap 750 mm x 100 m|C-02-03|roll|27.50|19
+PKG-4031|Void fill paper, 450 m bundle|C-03-01|ea|38.00|11
+PKG-4040|Pallet strapping 12 mm coil|C-03-02|roll|33.75|9
+CHM-5001|Multi-purpose degreaser concentrate|C-04-01|L|5.40|185.5
+CHM-5004|Hydraulic oil ISO 46|C-04-02|L|4.20|416
+CHM-5010|Lithium grease cartridge 400 g|C-04-03|ea|4.85|92
+CHM-5015|Absorbent granules|D-01-01|kg|1.75|240
+CHM-5022|Silicone sealant clear 310 ml|D-01-02|ea|5.10|108
+CHM-5030|Penetrating spray 400 ml|D-01-03|ea|6.30|87
+TLS-6001|Utility knife, retractable|D-02-01|ea|4.25|63
+TLS-6002|Utility knife blades, pack of 100|D-02-02|pack|9.80|24
+TLS-6010|Tape measure 8 m|D-02-03|ea|11.60|31
+TLS-6021|Cordless drill 18 V, body only|D-03-01|ea|118.00|16
+TLS-6022|Battery pack 18 V 5 Ah|D-03-02|ea|72.00|27
+TLS-6030|Impact driver bit set, 32 pieces|D-03-03|ea|21.40|22
+TLS-6041|Pallet hook knife|D-04-01|ea|3.10|48
+TLS-6050|Barcode label roll 100 x 50 mm|D-04-02|roll|8.20|134`.split('\n').map(l=>{const [sku,name,bin,unit,cost,sys]=l.split('|');return {sku,name,bin,unit,cost:+cost,sys:+sys}});
+const bySku = Object.fromEntries(ITEMS.map(i=>[i.sku,i]));
+
+const SEED = {'FST-1001':['64'],'FST-1002':['37','Damaged','Box crushed, bolts mixed'],'FST-1010':['52'],'FST-1015':['21'],'FST-1022':['49','Found stock'],'FST-1030':['85'],'FST-1041':['120'],'FST-1055':['140'],'FST-1060':['33'],'SAF-2001':['78','Issue not booked']};
+
+const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const signedUsd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',signDisplay:'exceptZero'});
+const num = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const signed = new Intl.NumberFormat('en-US',{maximumFractionDigits:2,signDisplay:'exceptZero'});
+const stamp = d => new Intl.DateTimeFormat('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}).format(d)+' '+new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = (s,r=document)=>r.querySelector(s);
+const plural = (n,w)=>`${num.format(n)} ${w}${n===1?'':'s'}`;
+
+const icon = p => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const IC = {
+  print:icon('<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
+  down:icon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>'),
+  x:icon('<path d="M18 6 6 18M6 6l12 12"/>'),
+  retry:icon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>')
+};
+const bigIcon = '<svg class="mx-auto text-slate-500" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 11h6M9 15h6"/></svg>';
+
+/* ---------- storage ---------- */
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.entries)return s}catch(e){}
+  const entries={};for(const [k,[c,r='',n='']] of Object.entries(SEED))entries[k]={c,r,n};
+  return {entries,submissions:[],savedAt:null};
+}
+let store = load(), storageOk = true, dirty = false;
+function persist(){
+  store.savedAt=Date.now();
+  try{localStorage.setItem(KEY,JSON.stringify(store));storageOk=true}catch(e){storageOk=false}
+  const el=$('#saved'); if(el) el.textContent=savedText();
+}
+const savedText = ()=> !storageOk ? 'Could not keep entries on this device. Do not close this page before submitting.' : store.savedAt ? 'Unsubmitted entries kept on this device · '+stamp(store.savedAt) : 'Entries are kept on this device until you submit';
+
+/* ---------- line logic ---------- */
+const entry = sku => store.entries[sku] || {c:'',r:'',n:''};
+function submittedLine(sku){for(const s of store.submissions){const l=s.lines.find(l=>l.sku===sku);if(l)return {...l,ref:s.ref}}return null}
+function parseQty(text,unit){
+  const t=String(text).trim(); if(!t) return {blank:true};
+  if(!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t)) return {error:'Enter a quantity of 0 or more'};
+  const v=Number(t.replace(/,/g,''));
+  if(WHOLE.includes(unit)&&!Number.isInteger(v)) return {error:'Whole number only'};
+  return {v};
+}
+function calc(item){
+  const done=submittedLine(item.sku);
+  if(done) return {done,counted:done.counted,diff:done.diff,value:done.value,needsApproval:done.route==='pending',e:{c:String(done.counted),r:done.reason,n:done.note}};
+  const e=entry(item.sku), p=parseQty(e.c,item.unit), r={e,problems:[]};
+  if(p.error) r.problems.push({field:'c',msg:p.error});
+  if(p.v!==undefined){
+    r.counted=p.v; r.diff=Math.round((p.v-item.sys)*100)/100; r.value=Math.round(r.diff*item.cost*100)/100;
+    r.needsApproval=r.diff!==0&&(Math.abs(r.value)>LIMIT_VALUE||Math.abs(r.diff)>item.sys*LIMIT_PCT);
+    if(r.diff!==0&&!e.r) r.problems.push({field:'r',msg:'Choose a reason'});
+    if(r.diff!==0&&e.r==='Other'&&!e.n.trim()) r.problems.push({field:'n',msg:'Add a note'});
+  }
+  return r;
+}
+function statusBadge(c){
+  if(c.done) return c.done.route==='pending'?'<span class="badge info">Pending approval</span>':c.done.route==='posted'?'<span class="badge success">Adjusted</span>':'<span class="badge success">Count confirmed</span>';
+  const bad=c.problems.find(p=>p.field==='c'); if(bad) return `<span class="badge danger">${bad.msg}</span>`;
+  if(c.counted===undefined) return '<span class="badge neutral">Not counted</span>';
+  if(c.problems.length) return `<span class="badge danger">${c.problems[0].msg}</span>`;
+  if(c.needsApproval) return '<span class="badge warning">Needs approval</span>';
+  return c.diff===0?'<span class="badge success">Matches</span>':'<span class="badge info">Ready to adjust</span>';
+}
+const VIEWS = {
+  all:['All',()=>true],
+  todo:['Not counted',c=>!c.done&&c.counted===undefined],
+  diff:['Differences',c=>!c.done&&!!c.diff],
+  approval:['Needs approval',c=>!c.done&&c.needsApproval],
+  fix:['To fix',c=>!c.done&&c.problems.length>0],
+  sent:['Submitted',c=>!!c.done]
+};
+
+/* ---------- URL state ---------- */
+const params = new URLSearchParams(location.search);
+const ui = {
+  q:params.get('q')||'', zone:params.get('zone')||'', view:VIEWS[params.get('view')]?params.get('view'):'all',
+  page:Math.max(1,+params.get('page')||1), rows:[25,50,100].includes(+params.get('rows'))?+params.get('rows'):25,
+  sort:['bin','sku','name','value'].includes(params.get('sort'))?params.get('sort'):'bin', dir:params.get('dir')==='desc'?-1:1,
+  ref:params.get('ref'), state:params.get('state'), errors:false
+};
+function syncUrl(push){
+  const p=new URLSearchParams();
+  if(ui.state)p.set('state',ui.state); if(ui.ref)p.set('ref',ui.ref); if(ui.q)p.set('q',ui.q); if(ui.zone)p.set('zone',ui.zone);
+  if(ui.view!=='all')p.set('view',ui.view); if(ui.page>1)p.set('page',ui.page); if(ui.rows!==25)p.set('rows',ui.rows);
+  if(ui.sort!=='bin')p.set('sort',ui.sort); if(ui.dir<0)p.set('dir','desc');
+  try{history[push?'pushState':'replaceState'](null,'',location.pathname+(p.size?'?'+p:''))}catch(e){}
+}
+const fold = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+function filtered(){
+  const q=fold(ui.q.trim());
+  const rows=ITEMS.filter(i=>(!q||fold(i.sku+' '+i.name+' '+i.bin).includes(q))&&(!ui.zone||i.bin[0]===ui.zone)&&VIEWS[ui.view][1](calc(i)));
+  return rows.sort((a,b)=>ui.dir*(ui.sort==='value'?Math.abs(calc(a).value||0)-Math.abs(calc(b).value||0):a[ui.sort].localeCompare(b[ui.sort],'en-US')));
+}
+
+/* ---------- page ---------- */
+const header = actions => `<p class="text-xs text-slate-600">Inventory / Stock counts</p>
+<div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h1 class="text-xl font-semibold">Stock count ${SHEET.id}</h1><div class="flex flex-wrap gap-2">${actions}</div></div>
+<p class="text-slate-600 mb-3">${SHEET.site} · ${ITEMS.length} items · Opened <span class="tabular-nums">${SHEET.opened}</span></p>`;
+
+function renderShell(){
+  $('#main').innerHTML = header(`<button type="button" class="btn" data-act="print">${IC.print}Print count sheet</button><button type="button" class="btn" data-act="export">${IC.down}Export CSV</button>`)+`
+  <p class="rounded-md border border-slate-200 bg-white px-3 py-2 mb-3">Enter what you counted; leave a line blank if you have not counted it. A difference worth more than <strong class="font-semibold">${usd.format(LIMIT_VALUE)}</strong>, or more than <strong class="font-semibold">${LIMIT_PCT*100}% of the system quantity</strong>, goes to a supervisor for approval before stock changes.</p>
+  <div id="errors" class="rounded-md border border-red-700 bg-red-50 p-3 mb-3" role="alert" tabindex="-1" hidden></div>
+  <div class="bg-white border border-slate-200 rounded-md">
+    <div id="tabs" class="flex flex-wrap gap-1 border-b border-slate-200 px-2 py-2" role="group" aria-label="Show lines">${Object.entries(VIEWS).map(([k,[l]])=>`<button type="button" class="btn !border-transparent aria-pressed:!bg-blue-50 aria-pressed:!text-blue-800" data-view="${k}" aria-pressed="${ui.view===k}">${l} <span class="tabular-nums" data-count="${k}"></span></button>`).join('')}</div>
+    <div class="flex flex-wrap items-end gap-3 px-3 py-2">
+      <div><label class="block text-sm font-medium mb-1" for="q">Search or scan SKU</label><input id="q" type="search" class="field w-64" placeholder="FST-1001, gloves, B-03" value="${esc(ui.q)}" autocomplete="off"></div>
+      <div><label class="block text-sm font-medium mb-1" for="zone">Zone</label><select id="zone" class="field w-32"><option value="">All zones</option>${['A','B','C','D'].map(z=>`<option value="${z}" ${ui.zone===z?'selected':''}>Zone ${z}</option>`).join('')}</select></div>
+      <div class="ml-auto flex flex-wrap items-end gap-2">
+        <div><label class="block text-sm font-medium mb-1" for="bulkReason">Reason for several lines</label><select id="bulkReason" class="field w-52"><option value="">Choose reason</option>${REASONS.filter(r=>r!=='Other').map(r=>`<option>${r}</option>`).join('')}</select></div>
+        <button type="button" class="btn" data-act="bulk" id="bulkBtn"></button>
+      </div>
+    </div>
+    <div id="chips" class="flex flex-wrap items-center gap-2 px-3 pb-2" hidden></div>
+    <p class="sr-only" role="status" id="resultCount"></p>
+    <div id="tableWrap" class="overflow-x-auto"></div>
+    <div id="pager"></div>
+  </div>
+  <p class="text-xs text-slate-600 mt-2">Enter or ↓ moves to the next count, Shift+Enter or ↑ to the previous one. A barcode scanner can type a SKU into search.</p>`;
+}
+
+const COLS = [['bin','Bin',1],['sku','SKU',1],['name','Item',1],['','Unit'],['','Unit cost (USD)',0,1],['','System qty',0,1],['','Counted qty',0,1],['','Difference',0,1],['value','Value (USD)',1,1],['','Reason'],['','Note'],['','Status']];
+const headRow = ()=>`<tr class="border-y border-slate-200 bg-slate-50 text-slate-600">${COLS.map(([k,l,s,n])=>{
+  const sorted=s&&ui.sort===k;
+  return `<th scope="col" class="h-10 font-medium ${n?'text-right':'text-left'}" ${sorted?`aria-sort="${ui.dir>0?'ascending':'descending'}"`:''}>${s?`<button type="button" class="inline-flex items-center gap-1 font-medium ${n?'flex-row-reverse text-right':''}" data-sort="${k}">${l} <span aria-hidden="true">${sorted?(ui.dir>0?'↑':'↓'):'↕'}</span></button>`:l}</th>`}).join('')}</tr>`;
+
+function rowHtml(i){
+  const c=calc(i), lock=c.done?'disabled':'';
+  return `<tr class="border-b border-slate-100" data-sku="${i.sku}">
+  <td class="h-10 tabular-nums">${i.bin}</td><td class="tabular-nums">${i.sku}</td>
+  <th scope="row" class="text-left font-normal"><div class="truncate max-w-[16rem]" title="${esc(i.name)}">${esc(i.name)}</div></th>
+  <td>${i.unit}</td><td class="text-right tabular-nums">${i.cost.toFixed(2)}</td><td class="text-right tabular-nums">${num.format(i.sys)}</td>
+  <td class="py-1 text-right"><input class="field w-24 text-right tabular-nums" data-f="c" inputmode="decimal" autocomplete="off" aria-label="Counted quantity, ${i.sku} ${esc(i.name)}" value="${esc(c.e.c)}" ${lock}></td>
+  <td class="text-right tabular-nums font-medium" data-o="diff"></td><td class="text-right tabular-nums" data-o="value"></td>
+  <td class="py-1"><select class="field w-48" data-f="r" aria-label="Reason, ${i.sku}"><option value="">Choose reason</option>${REASONS.map(r=>`<option ${c.e.r===r?'selected':''}>${r}</option>`).join('')}</select></td>
+  <td class="py-1"><input class="field w-44" data-f="n" maxlength="200" autocomplete="off" aria-label="Note, ${i.sku}" value="${esc(c.e.n)}" title="${esc(c.e.n)}" ${lock}></td>
+  <td data-o="status" id="st-${i.sku}"></td></tr>`;
+}
+/* updates computed cells in place so the focused field is never replaced */
+function paintRow(tr){
+  const i=bySku[tr.dataset.sku], c=calc(i);
+  $('[data-o=diff]',tr).textContent=c.diff===undefined?'—':signed.format(c.diff);
+  $('[data-o=value]',tr).textContent=c.value===undefined?'—':signedUsd.format(c.value).replace('$','');
+  $('[data-o=status]',tr).innerHTML=statusBadge(c);
+  const r=$('[data-f=r]',tr); r.disabled=!!c.done||(!c.diff&&!c.e.r);
+  tr.querySelectorAll('[data-f]').forEach(el=>{
+    const bad=!c.done&&c.problems.some(p=>p.field===el.dataset.f)&&(el.dataset.f==='c'||ui.errors);
+    el.setAttribute('aria-invalid',bad); if(bad)el.setAttribute('aria-describedby','st-'+i.sku); else el.removeAttribute('aria-describedby');
+  });
+}
+function renderTable(){
+  if(!$('#tableWrap'))return;
+  const all=filtered(), pages=Math.max(1,Math.ceil(all.length/ui.rows));
+  ui.page=Math.min(ui.page,pages);
+  const start=(ui.page-1)*ui.rows, rows=all.slice(start,start+ui.rows);
+  const chips=[ui.q&&['q',`Search: ${ui.q}`],ui.zone&&['zone',`Zone ${ui.zone}`]].filter(Boolean);
+  $('#chips').hidden=!chips.length;
+  $('#chips').innerHTML=chips.map(([k,l])=>`<button type="button" class="badge neutral inline-flex items-center gap-1 !py-1" data-chip="${k}" aria-label="Remove filter ${esc(l)}">${esc(l)} ${IC.x}</button>`).join('')+'<button type="button" class="text-blue-700 underline" data-act="clear">Clear all</button>';
+  if(!rows.length){
+    const msg={todo:'Every item has a count',diff:'No differences to show',approval:'No lines need approval',fix:'Nothing to fix',sent:'Nothing submitted yet'}[ui.view];
+    const filt=ui.q||ui.zone;
+    $('#tableWrap').innerHTML=`<div class="text-center py-10 border-t border-slate-200">${bigIcon}<p class="my-2">${filt?'No items match these filters':msg||'No items match these filters'}</p><button type="button" class="btn" data-act="${filt?'clear':'showall'}">${filt?'Clear filters':'Show all lines'}</button></div>`;
+    $('#pager').innerHTML='';
+  }else{
+    $('#tableWrap').innerHTML=`<table class="w-full"><caption class="sr-only">Count lines</caption><thead>${headRow()}</thead><tbody id="body">${rows.map(rowHtml).join('')}</tbody></table>`;
+    document.querySelectorAll('#body tr').forEach(paintRow);
+    $('#pager').innerHTML=`<div class="flex flex-wrap items-center justify-end gap-3 px-3 py-2"><span class="mr-auto tabular-nums text-slate-600">${start+1}–${start+rows.length} of ${all.length}</span><label class="flex items-center gap-2">Rows per page <select id="rows" class="field">${[25,50,100].map(n=>`<option ${n===ui.rows?'selected':''}>${n}</option>`).join('')}</select></label><button type="button" class="btn" data-page="-1" aria-disabled="${ui.page===1}">Previous</button><button type="button" class="btn" data-page="1" aria-disabled="${ui.page===pages}">Next</button></div>`;
+  }
+  $('#resultCount').textContent=plural(all.length,'line')+' shown';
+  renderSummary(); syncUrl();
+}
+function totals(){
+  const t={lines:[],todo:0,done:0,diffs:0,approval:0,net:0,abs:0,problems:[]};
+  for(const i of ITEMS){
+    const c=calc(i);
+    if(c.done){t.done++;continue}
+    c.problems.forEach(p=>t.problems.push({...p,sku:i.sku}));
+    if(c.counted===undefined){ if(!c.problems.length)t.todo++; continue}
+    t.lines.push({i,c});
+    if(c.diff){t.diffs++;t.net+=c.value;t.abs+=Math.abs(c.value)}
+    if(c.needsApproval)t.approval++;
+  }
+  return t;
+}
+function renderSummary(){
+  if(!$('#tabs'))return;
+  const all=ITEMS.map(calc);
+  for(const [k,[,f]] of Object.entries(VIEWS)) $(`[data-count=${k}]`).textContent=all.filter(f).length;
+  const t=totals(), noReason=t.problems.filter(p=>p.field==='r').length;
+  $('#bulkBtn').textContent=`Apply to ${plural(noReason,'line')} without one`;
+  const bar=$('#bar'); bar.hidden=false;
+  if(!$('#sum')) bar.innerHTML=`<div class="flex flex-wrap items-center gap-3"><div class="mr-auto"><p id="sum" class="tabular-nums font-medium"></p><p id="saved" class="text-xs text-slate-600" role="status">${savedText()}</p></div><button type="button" class="btn" data-act="discard">Discard entries</button><button type="button" class="btn btn-primary" data-act="submit" id="submitBtn">Review and submit</button></div>`;
+  $('#sum').textContent=`${plural(t.lines.length,'line')} to submit · ${plural(t.diffs,'difference')} · net ${signedUsd.format(t.net)} · ${t.approval} need approval · ${t.todo} not counted`+(t.done?` · ${t.done} already submitted`:'');
+  if(ui.errors) renderErrors(t);
+}
+function renderErrors(t){
+  const box=$('#errors'); box.hidden=!t.problems.length;
+  if(!t.problems.length){ui.errors=false;box.innerHTML='';return}
+  const html=`<p class="font-semibold text-red-800">Fix ${plural(t.problems.length,'problem')} before submitting</p><ul class="mt-1 max-h-32 overflow-auto">${t.problems.map(p=>`<li><button type="button" class="underline text-red-800" data-goto="${p.sku}" data-field="${p.field}">${p.sku} · ${esc(bySku[p.sku].name)}: ${p.msg}</button></li>`).join('')}</ul>`;
+  if(box.dataset.h!==html){box.innerHTML=html;box.dataset.h=html}
+}
+function goTo(sku,field='c'){
+  let list=filtered(), at=list.findIndex(i=>i.sku===sku);
+  if(at<0){ui.q='';ui.zone='';ui.view='all';$('#q').value='';$('#zone').value='';pressTabs();list=filtered();at=list.findIndex(i=>i.sku===sku)}
+  ui.page=Math.floor(at/ui.rows)+1; renderTable();
+  const el=$(`tr[data-sku="${sku}"] [data-f="${field}"]`);
+  if(el){el.focus();el.scrollIntoView({block:'center',inline:'nearest'});if(el.select)el.select()}
+}
+const pressTabs = ()=>document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===ui.view));
+
+/* ---------- toast and dialog ---------- */
+let toastTimer;
+function toast(msg,undo){
+  clearTimeout(toastTimer);
+  $('#toast').innerHTML=`<div class="bg-white border border-slate-300 shadow-lg rounded-md px-3 py-2 flex items-center gap-3"><span>${esc(msg)}</span>${undo?'<button type="button" class="btn" id="undo">Undo</button>':''}</div>`;
+  if(undo)$('#undo').onclick=()=>{undo();$('#toast').innerHTML=''};
+  toastTimer=setTimeout(()=>$('#toast').innerHTML='',undo?10000:4000);
+}
+const dlg=$('#dlg');
+function openDialog(title,body,okLabel,okClass,onOk){
+  dlg.innerHTML=`<div class="p-4"><h2 id="dlgTitle" class="text-base font-semibold mb-2">${title}</h2>${body}<p id="dlgError" class="text-red-800 mt-3" role="alert"></p><div class="flex justify-end gap-2 mt-4"><button type="button" class="btn" id="dlgCancel">Cancel</button><button type="button" class="btn ${okClass}" id="dlgOk">${okLabel}</button></div></div>`;
+  dlg.busy=false;
+  $('#dlgCancel').onclick=()=>{if(!dlg.busy)dlg.close()};
+  $('#dlgOk').onclick=onOk;
+  dlg.showModal(); $('#dlgCancel').focus();
+}
+dlg.addEventListener('cancel',e=>{if(dlg.busy)e.preventDefault()});
+
+function review(){
+  const t=totals();
+  if(t.problems.length){ui.errors=true;renderTable();goTo(t.problems[0].sku,t.problems[0].field);return}
+  if(!t.lines.length){toast('Enter at least one counted quantity first');$('[data-f=c]:not(:disabled)')?.focus();return}
+  const pend=t.lines.filter(l=>l.c.needsApproval), post=t.lines.filter(l=>l.c.diff&&!l.c.needsApproval), same=t.lines.length-pend.length-post.length;
+  const list=pend.length?`<p class="font-medium mt-3 mb-1">Going to a supervisor</p><div class="max-h-48 overflow-auto border border-slate-200 rounded"><table class="w-full"><thead class="bg-slate-50 text-slate-600"><tr><th class="text-left h-8 font-medium">SKU</th><th class="text-right font-medium">Difference</th><th class="text-right font-medium">Value (USD)</th><th class="text-left font-medium">Reason</th></tr></thead><tbody>${pend.map(({i,c})=>`<tr class="border-t border-slate-100"><td class="h-8" title="${esc(i.name)}">${i.sku}</td><td class="text-right tabular-nums">${signed.format(c.diff)} ${i.unit}</td><td class="text-right tabular-nums">${signedUsd.format(c.value).replace('$','')}</td><td>${c.e.r}</td></tr>`).join('')}</tbody></table></div>`:'';
+  openDialog(`Submit ${plural(t.lines.length,'counted line')}?`,
+    `<ul class="list-disc pl-5"><li>${plural(post.length,'adjustment')} update stock now</li><li>${plural(pend.length,'large difference')} wait for supervisor approval; stock stays unchanged until then</li><li>${plural(same,'line')} match the system</li><li>Net value of differences: <span class="tabular-nums font-medium">${signedUsd.format(t.net)}</span> (${usd.format(t.abs)} in total differences)</li>${t.todo?`<li>${plural(t.todo,'item')} not counted stay open on this sheet</li>`:''}</ul>${list}<p class="mt-3 text-slate-600">Submitted lines cannot be edited.</p>`,
+    'Submit count','btn-primary',()=>send(t));
+}
+let failOnce = ui.state==='submit-error';
+function send(t){
+  const ok=$('#dlgOk'); if(dlg.busy)return;
+  dlg.busy=true; ok.setAttribute('aria-disabled','true'); ok.innerHTML='<span class="spin" aria-hidden="true"></span>Submitting';
+  $('#dlgCancel').setAttribute('aria-disabled','true'); $('#dlgError').textContent='';
+  setTimeout(()=>{
+    dlg.busy=false; $('#dlgCancel').removeAttribute('aria-disabled');
+    if(failOnce||!navigator.onLine){
+      failOnce=false; ok.removeAttribute('aria-disabled'); ok.textContent='Try again';
+      $('#dlgError').textContent='The count was not submitted. Your entries are unchanged. Check the connection and try again.';return;
+    }
+    const ref=`${SHEET.id}-S${store.submissions.length+1}`;
+    store.submissions.push({ref,at:Date.now(),lines:t.lines.map(({i,c})=>({sku:i.sku,sys:i.sys,counted:c.counted,diff:c.diff,value:c.value,reason:c.diff?c.e.r:'',note:c.e.n.trim(),route:c.needsApproval?'pending':c.diff?'posted':'matched'}))});
+    t.lines.forEach(({i})=>delete store.entries[i.sku]);
+    persist(); dirty=false; dlg.close(); ui.ref=ref; syncUrl(true); render(); toast(`Count ${ref} submitted`);
+  },700);
+}
+function renderOutcome(){
+  $('#bar').hidden=true; $('#bar').innerHTML='';
+  const s=store.submissions.find(s=>s.ref===ui.ref);
+  if(!s){$('#main').innerHTML=header('')+`<div class="bg-white border border-slate-200 rounded-md text-center py-10">${bigIcon}<p class="my-2">Submission ${esc(ui.ref)} does not exist.</p><button type="button" class="btn" data-act="back">Back to count sheet</button></div>`;return}
+  const pend=s.lines.filter(l=>l.route==='pending'), post=s.lines.filter(l=>l.route==='posted'), same=s.lines.length-pend.length-post.length;
+  const open=ITEMS.filter(i=>!submittedLine(i.sku)).length;
+  const table=(title,lines,empty)=>`<section class="bg-white border border-slate-200 rounded-md mb-3"><h2 class="text-base font-semibold px-3 py-2">${title} (${lines.length})</h2>${lines.length?`<div class="overflow-x-auto"><table class="w-full"><thead class="bg-slate-50 text-slate-600 border-y border-slate-200"><tr>${['SKU','Item','Bin','System qty','Counted qty','Difference','Value (USD)','Reason','Note'].map((h,n)=>`<th scope="col" class="h-10 font-medium ${n>2&&n<7?'text-right':'text-left'}">${h}</th>`).join('')}</tr></thead><tbody>${lines.map(l=>{const i=bySku[l.sku];return `<tr class="border-b border-slate-100"><td class="h-10">${l.sku}</td><td><div class="truncate max-w-[18rem]" title="${esc(i.name)}">${esc(i.name)}</div></td><td>${i.bin}</td><td class="text-right tabular-nums">${num.format(l.sys)}</td><td class="text-right tabular-nums">${num.format(l.counted)}</td><td class="text-right tabular-nums">${signed.format(l.diff)} ${i.unit}</td><td class="text-right tabular-nums">${signedUsd.format(l.value).replace('$','')}</td><td>${esc(l.reason)}</td><td>${l.note?`<div class="truncate max-w-[14rem]" title="${esc(l.note)}">${esc(l.note)}</div>`:'<span aria-label="Not set">—</span>'}</td></tr>`}).join('')}</tbody></table></div>`:`<p class="px-3 pb-3 text-slate-600">${empty}</p>`}</section>`;
+  $('#main').innerHTML=header(`<button type="button" class="btn" data-act="printResult">${IC.print}Print</button><button type="button" class="btn btn-primary" data-act="back">${open?'Continue counting':'View count sheet'}</button>`)+
+  `<div class="rounded-md border border-slate-200 bg-white p-3 mb-3"><h2 id="okTitle" tabindex="-1" class="text-base font-semibold">Submitted · reference ${s.ref}</h2><p>By Tomasz Werel on <span class="tabular-nums">${stamp(s.at)}</span>.</p><p class="mt-1">${pend.length?`<span class="badge info">Pending approval</span> Waiting for a supervisor to approve or reject ${plural(pend.length,'line')}. Stock for ${pend.length===1?'it':'them'} has not changed.`:'No approval needed.'} ${plural(post.length,'adjustment')} updated stock, ${plural(same,'count')} matched, ${plural(open,'item')} still open.</p></div>`+
+  table('Waiting for supervisor approval',pend,'No differences were large enough to need approval.')+table('Stock adjusted',post,'No stock was adjusted directly.');
+  $('#okTitle').focus();
+}
+function renderStatic(kind){
+  $('#bar').hidden=true;
+  const box=inner=>`<div class="bg-white border border-slate-200 rounded-md">${inner}</div>`;
+  $('#main').innerHTML=header('')+box(
+    kind==='loading'?`<div class="p-3 space-y-3" role="status" aria-label="Loading count sheet">${Array(10).fill('<div class="skel h-6"></div>').join('')}</div>`:
+    kind==='error'?`<div class="text-center py-10" role="alert"><p class="mb-3">The count sheet could not be loaded. Entries kept on this device are safe.</p><button type="button" class="btn" data-act="retry">${IC.retry}Retry</button></div>`:
+    `<div class="text-center py-10">${bigIcon}<p class="my-2">There are no items on this count sheet yet. Ask your supervisor to add bins, then reload.</p><button type="button" class="btn" data-act="retry">${IC.retry}Reload count sheet</button></div>`);
+}
+function render(){
+  $('#bar').innerHTML='';
+  if(['loading','error','empty'].includes(ui.state)) return renderStatic(ui.state);
+  if(ui.ref) return renderOutcome();
+  renderShell(); renderTable();
+}
+
+/* ---------- print and export ---------- */
+function printSheet(){
+  const rows=filtered();
+  $('#printArea').innerHTML=`<h1 style="font-size:16px;font-weight:600">Kestrel Supply Co. · Count sheet ${SHEET.id} · ${SHEET.site}</h1><p>Counted by: ____________________  Date: ______________</p><table><thead><tr><th>Bin</th><th>SKU</th><th>Item</th><th>Unit</th><th style="width:20%">Counted qty</th><th style="width:25%">Note</th></tr></thead><tbody>${rows.map(i=>`<tr><td>${i.bin}</td><td>${i.sku}</td><td>${esc(i.name)}</td><td>${i.unit}</td><td></td><td></td></tr>`).join('')}</tbody></table>`;
+  window.print();
+}
+function exportCsv(){
+  const cell=v=>{let s=String(v??'');if(/^[=+@\t\r]/.test(s)||/^-\D/.test(s))s="'"+s;return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s};
+  const rows=[['SKU','Name','Bin','Unit','Unit cost (USD)','System qty','Counted qty','Difference','Value (USD)','Reason','Note'],...filtered().map(i=>{const c=calc(i);return [i.sku,i.name,i.bin,i.unit,i.cost.toFixed(2),i.sys,c.counted??'',c.diff??'',c.value??'',c.diff?c.e.r:'',c.e.n]})];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));a.download=SHEET.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  toast(`Exported ${plural(rows.length-1,'line')} from ${SHEET.id}`);
+}
+
+/* ---------- events ---------- */
+function onEdit(el){
+  const tr=el.closest('tr[data-sku]'); if(!tr)return;
+  const sku=tr.dataset.sku, e={...entry(sku),[el.dataset.f]:el.value};
+  if(el.dataset.f==='c'){const p=parseQty(el.value,bySku[sku].unit);if(p.v===bySku[sku].sys){e.r='';$('[data-f=r]',tr).value=''}}
+  if(el.dataset.f==='n')el.title=el.value;
+  if(!e.c&&!e.r&&!e.n)delete store.entries[sku];else store.entries[sku]=e;
+  dirty=true; persist(); paintRow(tr); renderSummary();
+}
+document.addEventListener('input',ev=>{
+  const el=ev.target;
+  if(el.dataset.f) onEdit(el);
+  else if(el.id==='q'){ui.q=el.value;ui.page=1;renderTable()}
+});
+document.addEventListener('change',ev=>{
+  const el=ev.target;
+  if(el.id==='zone'){ui.zone=el.value;ui.page=1;renderTable()}
+  else if(el.id==='rows'){ui.rows=+el.value;ui.page=1;renderTable();$('#rows')?.focus()}
+  else if(el.dataset.f==='r') onEdit(el);
+});
+document.addEventListener('keydown',ev=>{
+  const el=ev.target;
+  if(el.id==='q'&&ev.key==='Enter'){
+    ev.preventDefault(); const q=el.value.trim().toLowerCase(); if(!q)return;
+    const exact=ITEMS.find(i=>i.sku.toLowerCase()===q), list=filtered(), hit=exact||(list.length===1&&list[0]);
+    if(hit){ui.q='';el.value='';goTo(hit.sku)} else toast(list.length?`${list.length} items match. Type the full SKU.`:'No item matches that search');
+    return;
+  }
+  if(el.dataset.f!=='c'||!['Enter','ArrowUp','ArrowDown'].includes(ev.key))return;
+  ev.preventDefault();
+  const step=ev.key==='ArrowUp'||ev.shiftKey?-1:1;
+  const inputs=[...document.querySelectorAll('[data-f=c]:not(:disabled)')], next=inputs[inputs.indexOf(el)+step];
+  if(next){next.focus();next.select();return}
+  const pages=Math.ceil(filtered().length/ui.rows);
+  if(ui.page+step>=1&&ui.page+step<=pages){ui.page+=step;renderTable();const l=[...document.querySelectorAll('[data-f=c]:not(:disabled)')];const t=step>0?l[0]:l.at(-1);t?.focus();t?.select()}
+});
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('button'); if(!b)return;
+  const d=b.dataset;
+  if(d.view){ui.view=d.view;ui.page=1;pressTabs();renderTable()}
+  else if(d.sort){ui.dir=ui.sort===d.sort?-ui.dir:(d.sort==='value'?-1:1);ui.sort=d.sort;ui.page=1;renderTable();$(`[data-sort="${d.sort}"]`)?.focus()}
+  else if(d.page){if(b.getAttribute('aria-disabled')==='true')return;ui.page+=+d.page;renderTable();$(`[data-page="${d.page}"]`)?.focus()}
+  else if(d.chip){ui[d.chip]='';$('#'+d.chip).value='';ui.page=1;renderTable();$('#'+d.chip).focus()}
+  else if(d.goto) goTo(d.goto,d.field);
+  else if(d.act==='clear'){ui.q='';ui.zone='';ui.page=1;$('#q').value='';$('#zone').value='';renderTable();$('#q').focus()}
+  else if(d.act==='showall'){ui.view='all';pressTabs();renderTable();$('[data-view=all]').focus()}
+  else if(d.act==='bulk'){
+    const reason=$('#bulkReason').value; if(!reason){toast('Choose a reason to apply first');$('#bulkReason').focus();return}
+    const skus=totals().problems.filter(p=>p.field==='r').map(p=>p.sku); if(!skus.length){toast('Every difference already has a reason');return}
+    skus.forEach(s=>store.entries[s].r=reason); dirty=true;persist();renderTable();
+    toast(`${reason} applied to ${plural(skus.length,'line')}`,()=>{skus.forEach(s=>{if(store.entries[s])store.entries[s].r=''});persist();renderTable()});
+  }
+  else if(d.act==='discard'){
+    const n=Object.keys(store.entries).length; if(!n){toast('There are no unsubmitted entries');return}
+    openDialog(`Discard entries on ${SHEET.id}?`,`<p>Counts, reasons and notes for ${plural(n,'item')} will be erased from this device. Submitted lines are not affected.</p>`,'Discard entries','btn-danger',()=>{store.entries={};ui.errors=false;persist();dirty=false;dlg.close();render();$('#q')?.focus();toast(`Entries on ${SHEET.id} discarded`)});
+  }
+  else if(d.act==='submit') review();
+  else if(d.act==='print') printSheet();
+  else if(d.act==='printResult'){$('#printArea').innerHTML=$('#main').innerHTML.replace(/<button[\s\S]*?<\/button>/g,'');window.print()}
+  else if(d.act==='export') exportCsv();
+  else if(d.act==='back'){ui.ref=null;syncUrl(true);render()}
+  else if(d.act==='retry'){ui.state=null;syncUrl();boot()}
+});
+window.addEventListener('beforeunload',ev=>{if(dirty&&Object.keys(store.entries).length){ev.preventDefault();ev.returnValue=''}});
+window.addEventListener('popstate',()=>{ui.ref=new URLSearchParams(location.search).get('ref');render()});
+
+function boot(){
+  if(ui.state==='error'||ui.state==='empty'||ui.state==='loading') return render();
+  renderStatic('loading'); setTimeout(render,350);
+}
+boot();
+</script>
+</body>
+</html>

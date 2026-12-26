@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orders · ERP</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  th svg { opacity: 0; }
+  th:hover svg, th:focus-within svg { opacity: .5; }
+  th[aria-sort] svg { opacity: 1; }
+  @media print {
+    button, input, select, [data-no-print] { display: none !important; }
+    thead button { display: contents !important; }
+    thead svg { display: none; }
+  }
+</style>
+</head>
+<body class="bg-white text-sm text-slate-900 antialiased">
+<!-- Icons: Lucide (https://lucide.dev), ISC License -->
+<svg hidden fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <symbol id="i-file-down" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.34-4.34"/></symbol>
+  <symbol id="i-search-x" viewBox="0 0 24 24"><path d="m13.5 8.5-5 5"/><path d="m8.5 8.5 5 5"/><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5.1"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35a1 1 0 0 0-.78-.38H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></symbol>
+</svg>
+
+<div id="page">
+  <main class="px-4 py-4 md:px-6">
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h1 id="heading" tabindex="-1" class="text-xl font-semibold">Orders</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="btn-export" class="inline-flex h-8 items-center gap-1.5 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"><svg class="size-4" aria-hidden="true"><use href="#i-file-down"/></svg><span id="export-label" class="tnum">Export orders</span></button>
+        <a id="btn-create" href="#new" class="inline-flex h-8 items-center gap-1.5 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800"><svg class="size-4" aria-hidden="true"><use href="#i-plus"/></svg>Create order</a>
+      </div>
+    </header>
+
+    <div id="tabs" class="mt-3 flex flex-wrap gap-1 border-b border-slate-200" role="group" aria-label="Status" data-no-print></div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2" data-no-print>
+      <div class="relative">
+        <svg class="pointer-events-none absolute left-2 top-2 size-4 text-slate-500" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" id="q" aria-label="Search orders by number or customer" placeholder="Search order no. or customer" class="h-8 w-64 rounded border border-slate-300 pl-8 pr-2">
+      </div>
+      <select id="payment" aria-label="Payment" class="h-8 rounded border border-slate-300 bg-white px-2"></select>
+      <select id="owner" aria-label="Owner" class="h-8 rounded border border-slate-300 bg-white px-2"></select>
+      <label class="flex items-center gap-1 text-slate-600">Created from <input type="date" id="from" class="h-8 rounded border border-slate-300 px-2 text-slate-900"></label>
+      <label class="flex items-center gap-1 text-slate-600">to <input type="date" id="to" class="h-8 rounded border border-slate-300 px-2 text-slate-900"></label>
+    </div>
+    <div id="chips" class="mt-2 flex flex-wrap items-center gap-1" data-no-print hidden></div>
+    <p id="live" role="status" class="sr-only"></p>
+
+    <!-- The bulk bar takes the place of the count line, so ticking a row does not move the rows. -->
+    <div class="mt-2 flex min-h-10 items-center">
+      <p id="count-line" class="tnum text-slate-600"></p>
+      <div id="bulk" hidden class="flex min-h-10 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-blue-200 bg-blue-50 px-3 py-1" role="region" aria-label="Bulk actions" data-no-print>
+        <span id="bulk-count" class="tnum font-medium"></span>
+        <button type="button" id="bulk-all" class="tnum h-6 text-blue-700 underline"></button>
+        <span id="bulk-actions" class="flex flex-wrap gap-2"></span>
+        <button type="button" id="bulk-clear" class="ml-auto h-6 text-blue-700 underline">Clear selection</button>
+      </div>
+    </div>
+
+    <section class="mt-1" aria-label="Orders">
+      <div id="s-ready" tabindex="0" role="region" aria-label="Orders table" class="overflow-x-auto rounded-md border border-slate-200" hidden>
+        <table class="w-full border-collapse whitespace-nowrap">
+          <caption class="sr-only">Orders</caption>
+          <thead class="text-slate-700"><tr id="head" class="h-10 border-b border-slate-200 bg-slate-50"></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="s-empty" hidden class="rounded-md border border-dashed border-slate-300 px-6 py-10 text-center">
+        <svg class="mx-auto mb-3 size-10 text-slate-400" aria-hidden="true"><use id="empty-icon" href="#i-search-x"/></svg>
+        <p id="empty-title" class="font-medium"></p>
+        <p id="empty-text" class="mt-1 text-slate-600"></p>
+        <button type="button" id="empty-action" class="mt-3 h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"></button>
+      </div>
+      <div id="s-loading" hidden aria-busy="true" aria-label="Loading orders" class="rounded-md border border-slate-200"></div>
+      <div id="s-error" hidden role="alert" class="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-red-800">
+        <p class="flex items-center gap-2 font-medium"><svg class="size-4" aria-hidden="true"><use href="#i-alert"/></svg>Orders could not be loaded.</p>
+        <p class="mt-1">Check your connection, then try again.</p>
+        <button type="button" id="retry" class="mt-2 h-8 rounded border border-red-300 bg-white px-3 hover:bg-red-100">Retry</button>
+      </div>
+
+      <div id="pager" hidden class="mt-2 flex flex-wrap items-center gap-3 text-slate-700" data-no-print>
+        <span id="range" class="tnum mr-auto"></span>
+        <label for="size">Rows per page</label>
+        <select id="size" class="h-8 rounded border border-slate-300 bg-white px-2"><option>25</option><option>50</option><option>100</option></select>
+        <button type="button" id="prev" aria-label="Previous page" title="Previous page" class="inline-flex size-8 items-center justify-center rounded border border-slate-300 hover:bg-slate-50 aria-disabled:cursor-default aria-disabled:text-slate-400"><svg class="size-4" aria-hidden="true"><use href="#i-left"/></svg></button>
+        <span id="page-no" class="tnum"></span>
+        <button type="button" id="next" aria-label="Next page" title="Next page" class="inline-flex size-8 items-center justify-center rounded border border-slate-300 hover:bg-slate-50 aria-disabled:cursor-default aria-disabled:text-slate-400"><svg class="size-4" aria-hidden="true"><use href="#i-right"/></svg></button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="menu" role="menu" hidden class="fixed z-20 w-48 rounded-md border border-slate-200 bg-white py-1 shadow-md"></div>
+
+<div id="backdrop" hidden class="fixed inset-0 z-30 bg-slate-900/40"></div>
+<div id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" hidden class="fixed inset-x-4 top-24 z-40 mx-auto max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-lg">
+  <h2 id="confirm-title" class="text-base font-semibold"></h2>
+  <p id="confirm-text" class="mt-2 text-slate-700"></p>
+  <div class="mt-4 flex justify-end gap-2">
+    <button type="button" id="confirm-no" class="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50"></button>
+    <button type="button" id="confirm-ok" class="h-8 rounded bg-red-700 px-3 font-medium text-white hover:bg-red-800"></button>
+  </div>
+</div>
+
+<div id="toast" role="status" class="fixed bottom-4 right-4 z-50 max-w-[calc(100%-2rem)]" data-no-print></div>
+
+<script src="orders.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt()};`);
+  const icon = (n) => `<svg class="size-4 shrink-0" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const count = new Intl.NumberFormat('en-US');
+  const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
+  const nOrders = (n) => `${count.format(n)} ${n === 1 ? 'order' : 'orders'}`;
+  // Local calendar day, so the date filter agrees with the date shown in the row.
+  const day = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  const params = new URLSearchParams(location.search);
+  const forced = params.get('state'); // ?state=empty|loading|error
+  const loaded = Array.isArray(window.ORDERS);
+  const orders = forced === 'empty' || !loaded ? [] : window.ORDERS.map((o) => ({ ...o }));
+
+  const STATUSES = ['Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+  const PAYMENTS = ['Paid', 'Unpaid', 'Partial', 'Refunded'];
+  const OWNERS = [...new Set((window.ORDERS || []).map((o) => o.owner))].sort();
+  const TONES = {
+    neutral: 'bg-slate-100 text-slate-700', info: 'bg-blue-50 text-blue-800',
+    success: 'bg-green-50 text-green-800', warning: 'bg-amber-50 text-amber-800',
+  };
+  const TONE = { Pending: 'info', Confirmed: 'info', Shipped: 'info', Delivered: 'success', Cancelled: 'neutral', Paid: 'success', Unpaid: 'warning', Partial: 'warning', Refunded: 'neutral' };
+  const badge = (s) => `<span class="inline-flex h-6 items-center rounded-full px-2 text-xs font-medium ${TONES[TONE[s] || 'neutral']}">${esc(s)}</span>`;
+
+  // Which status each action starts from and leads to.
+  const ACTIONS = {
+    confirm: { label: 'Confirm', icon: 'check', from: ['Pending'], to: 'Confirmed', done: 'confirmed' },
+    ship: { label: 'Mark shipped', icon: 'truck', from: ['Confirmed'], to: 'Shipped', done: 'marked shipped' },
+    cancel: { label: 'Cancel orders', one: 'Cancel order', icon: 'ban', from: ['Pending', 'Confirmed'], to: 'Cancelled', done: 'cancelled', danger: true },
+  };
+
+  // key, header, numeric, sortable
+  const COLUMNS = [['id', 'Order', 0, 1], ['customer', 'Customer', 0, 1], ['createdAt', 'Created', 0, 1], ['status', 'Status'], ['payment', 'Payment'], ['owner', 'Owner', 0, 1], ['items', 'Items', 1, 1], ['total', 'Total (USD)', 1, 1]];
+
+  // View state lives in the URL.
+  const DEFAULTS = { status: '', q: '', payment: '', owner: '', from: '', to: '', sort: '-createdAt', page: 1, size: 25 };
+  const ui = {};
+  function readUrl() {
+    const p = new URLSearchParams(location.search);
+    const one = (k, list) => (list.includes(p.get(k)) ? p.get(k) : DEFAULTS[k]);
+    const date = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(p.get(k)) ? p.get(k) : '');
+    Object.assign(ui, {
+      status: one('status', STATUSES), payment: one('payment', PAYMENTS), owner: one('owner', OWNERS),
+      q: p.get('q') || '', from: date('from'), to: date('to'),
+      sort: /^-?(id|customer|createdAt|owner|items|total)$/.test(p.get('sort')) ? p.get('sort') : DEFAULTS.sort,
+      page: Math.max(1, parseInt(p.get('page'), 10) || 1),
+      size: Number(['50', '100'].includes(p.get('size')) ? p.get('size') : 25),
+    });
+    showControls();
+  }
+  function writeUrl(push) {
+    const p = new URLSearchParams(forced ? { state: forced } : {});
+    for (const k in DEFAULTS) if (ui[k] !== DEFAULTS[k]) p.set(k, ui[k]);
+    history[push ? 'pushState' : 'replaceState'](null, '', location.pathname + (p.toString() ? `?${p}` : '') + location.hash);
+  }
+  function showControls() { for (const k of ['q', 'payment', 'owner', 'from', 'to', 'size']) $(k).value = ui[k]; }
+
+  let matches = [], selected = new Set(), allMatching = false;
+  let loading = true;
+
+  function find(status) {
+    const q = ui.q.toLowerCase();
+    return orders.filter((o) => {
+      const d = day(o.createdAt);
+      return (!status || o.status === status) && (!ui.payment || o.payment === ui.payment) && (!ui.owner || o.owner === ui.owner)
+        && (!ui.from || d >= ui.from) && (!ui.to || d <= ui.to) && `${o.id} ${o.customer}`.toLowerCase().includes(q);
+    });
+  }
+  function sorted(list) {
+    const key = ui.sort.replace('-', ''), dir = ui.sort.startsWith('-') ? -1 : 1;
+    return list.sort((a, b) => dir * (typeof a[key] === 'number' ? a[key] - b[key] : a[key].localeCompare(b[key], 'en-US', { numeric: true })));
+  }
+  const chosen = () => (allMatching ? matches : matches.filter((o) => selected.has(o.id)));
+  const eligible = (list, key) => list.filter((o) => ACTIONS[key].from.includes(o.status));
+
+  function update(change, push) {
+    if (Object.keys(change).every((k) => ui[k] === change[k])) return;
+    Object.assign(ui, { page: 1 }, change);
+    selected.clear(); allMatching = false;
+    render(push);
+    $('live').textContent = 'page' in change ? `Showing ${$('range').textContent}` : matches.length ? `${nOrders(matches.length)} found` : 'No orders match';
+  }
+
+  function show(state) { for (const s of ['ready', 'empty', 'loading', 'error']) $('s-' + s).hidden = s !== state; }
+
+  function render(push) {
+    closeMenu();
+    matches = sorted(find(ui.status));
+    ui.page = Math.min(ui.page, Math.ceil(matches.length / ui.size) || 1);
+    writeUrl(push);
+    const held = loading || forced === 'loading' || forced === 'error' || !loaded;
+
+    for (const tab of $('tabs').children) {
+      tab.setAttribute('aria-pressed', String(tab.dataset.tab === ui.status));
+      tab.lastElementChild.textContent = held ? '' : count.format(find(tab.dataset.tab).length);
+    }
+    const chips = [
+      ['q', ui.q && `Search: ${ui.q}`], ['payment', ui.payment && `Payment: ${ui.payment}`], ['owner', ui.owner && `Owner: ${ui.owner}`],
+      ['from', ui.from && `Created from ${dateFmt.format(new Date(ui.from + 'T00:00'))}`], ['to', ui.to && `Created to ${dateFmt.format(new Date(ui.to + 'T00:00'))}`],
+    ].filter((c) => c[1]);
+    $('chips').hidden = !chips.length;
+    $('chips').innerHTML = chips.map(([k, text]) => `<span class="inline-flex h-6 items-center gap-1 rounded-full bg-slate-100 pl-2 text-slate-700">${esc(text)}<button type="button" data-remove="${k}" aria-label="Remove filter ${esc(text)}" title="Remove filter ${esc(text)}" class="inline-flex size-6 items-center justify-center rounded-full hover:bg-slate-200">${icon('x')}</button></span>`).join('') + '<button type="button" data-remove="all" class="h-6 px-2 text-blue-700 underline">Clear all</button>';
+
+    for (const b of $('head').querySelectorAll('[data-sort]')) {
+      const up = ui.sort === b.dataset.sort, down = ui.sort === '-' + b.dataset.sort;
+      if (up || down) b.parentElement.setAttribute('aria-sort', up ? 'ascending' : 'descending');
+      else b.parentElement.removeAttribute('aria-sort');
+      b.querySelector('use').setAttribute('href', down ? '#i-down' : '#i-up');
+    }
+
+    $('btn-export').hidden = held || !matches.length;
+    if (held) {
+      show(forced === 'loading' || (loading && forced !== 'error' && loaded) ? 'loading' : 'error');
+      $('count-line').textContent = '';
+      $('pager').hidden = true;
+      return;
+    }
+    show(matches.length ? 'ready' : 'empty');
+    $('pager').hidden = !matches.length;
+
+    const first = !orders.length;
+    $('empty-icon').setAttribute('href', first ? '#i-cart' : '#i-search-x');
+    $('empty-title').textContent = first ? 'No orders yet' : 'No orders match these filters';
+    $('empty-text').textContent = first ? 'Customer orders appear here once they are created.' : 'Check the spelling, widen the date range or choose another status.';
+    $('empty-action').textContent = first ? 'Create order' : 'Clear filters';
+
+    const start = (ui.page - 1) * ui.size, rows = matches.slice(start, start + ui.size);
+    $('count-line').textContent = `${nOrders(matches.length)} · ${money.format(matches.reduce((s, o) => s + o.total, 0))} USD`;
+    $('range').textContent = rows.length ? `${count.format(start + 1)}–${count.format(start + rows.length)} of ${count.format(matches.length)}` : '';
+    $('page-no').textContent = `Page ${ui.page} of ${Math.ceil(matches.length / ui.size) || 1}`;
+    $('prev').setAttribute('aria-disabled', String(ui.page === 1));
+    $('next').setAttribute('aria-disabled', String(start + rows.length >= matches.length));
+
+    $('rows').innerHTML = rows.map((o) => `<tr class="h-10 border-b border-slate-200 last:border-0 hover:bg-slate-50">
+      <td class="px-2" data-no-print><label class="flex size-6 items-center justify-center"><input type="checkbox" class="size-4" data-select="${esc(o.id)}" aria-label="Select order ${esc(o.id)}"></label></td>
+      <td class="px-3"><a href="#${esc(o.id)}" class="text-blue-700 hover:underline">${esc(o.id)}</a></td>
+      <td class="max-w-64 truncate px-3" title="${esc(o.customer)}">${esc(o.customer)}</td>
+      <td class="tnum px-3">${dateFmt.format(new Date(o.createdAt))}</td>
+      <td class="px-3">${badge(o.status)}</td>
+      <td class="px-3">${badge(o.payment)}</td>
+      <td class="px-3">${esc(o.owner)}</td>
+      <td class="tnum px-3 text-right">${count.format(o.items)}</td>
+      <td class="tnum px-3 text-right">${money.format(o.total)}</td>
+      <td class="px-2 text-right" data-no-print><button type="button" data-menu="${esc(o.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for order ${esc(o.id)}" title="Actions for order ${esc(o.id)}" class="inline-flex size-8 items-center justify-center rounded hover:bg-slate-100 disabled:text-slate-400">${icon('more')}</button></td>
+    </tr>`).join('');
+    renderSelection();
+  }
+
+  const boxes = () => [...$('rows').querySelectorAll('[data-select]')];
+  function renderSelection() {
+    const list = chosen(), n = list.length;
+    for (const c of boxes()) {
+      c.checked = allMatching || selected.has(c.dataset.select);
+      c.closest('tr').classList.toggle('bg-blue-50', c.checked);
+    }
+    const ticked = boxes().filter((c) => c.checked).length;
+    $('select-page').checked = ticked > 0 && ticked === boxes().length;
+    $('select-page').indeterminate = ticked > 0 && ticked < boxes().length;
+    for (const b of $('rows').querySelectorAll('[data-menu]')) b.disabled = n > 0;
+    $('bulk').hidden = !n;
+    $('count-line').hidden = n > 0;
+    $('bulk-count').textContent = allMatching ? `All ${count.format(n)} matching selected` : `${count.format(n)} selected`;
+    $('bulk-all').textContent = `Select all ${count.format(matches.length)} matching`;
+    $('bulk-all').hidden = allMatching || matches.length <= ui.size || ticked < boxes().length;
+    for (const b of $('bulk-actions').children) {
+      const a = ACTIONS[b.dataset.bulk], can = eligible(list, b.dataset.bulk).length;
+      b.lastElementChild.textContent = `${a.label} (${count.format(can)})`;
+      b.setAttribute('aria-disabled', String(!can));
+      b.title = can ? '' : `Only ${a.from.join(' or ')} orders can be ${a.done}`;
+    }
+    $('export-label').textContent = n ? `Export ${count.format(n)} selected` : `Export ${nOrders(matches.length)}`;
+  }
+
+  // Toast: 10 seconds with Undo, 5 without. The clock stops while the pointer or focus is inside.
+  let clock;
+  function toast(text, undo) {
+    $('toast').innerHTML = `<div class="flex items-center gap-3 rounded-md border border-slate-200 bg-white py-2 pl-4 pr-2 shadow-md"><span>${esc(text)}</span>${undo ? '<button type="button" id="undo" class="h-6 font-medium text-blue-700 underline">Undo</button>' : ''}<button type="button" id="toast-close" aria-label="Close message" title="Close message" class="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-slate-100">${icon('x')}</button></div>`;
+    if (undo) $('undo').onclick = undo;
+    $('toast-close').onclick = closeToast;
+    let left = undo ? 100 : 50;
+    clearInterval(clock);
+    clock = setInterval(() => { if (!$('toast').matches(':hover, :focus-within') && !--left) closeToast(); }, 100);
+  }
+  function closeToast() {
+    clearInterval(clock);
+    const inside = $('toast').contains(document.activeElement);
+    $('toast').innerHTML = '';
+    if (inside) $('heading').focus();
+  }
+
+  let pending = null; // what to do when the dialog is confirmed, and where focus returns
+  function closeConfirm() {
+    if ($('confirm').hidden) return;
+    $('confirm').hidden = $('backdrop').hidden = true;
+    $('page').inert = false;
+    pending.back.focus();
+  }
+  function run(key, targets, back) {
+    const a = ACTIONS[key], total = targets.length;
+    const list = eligible(targets, key);
+    if (!list.length) return toast(`Only ${a.from.join(' or ')} orders can be ${a.done}.`);
+    const name = list.length === 1 ? `Order ${list[0].id}` : nOrders(list.length);
+    const skipped = total - list.length;
+    const apply = () => {
+      const before = list.map((o) => [o, o.status]);
+      for (const o of list) o.status = a.to;
+      selected.clear(); allMatching = false;
+      render();
+      $('heading').focus();
+      toast(`${name} ${a.done}.${skipped ? ` ${count.format(skipped)} skipped (status does not allow it).` : ''}`, () => {
+        for (const [o, status] of before) o.status = status;
+        render();
+        $('heading').focus();
+        toast(`${name} restored.`);
+      });
+    };
+    if (!a.danger) return apply();
+    const paid = list.filter((o) => o.payment === 'Paid' || o.payment === 'Partial').length;
+    const noun = list.length === 1 ? `order ${list[0].id}` : nOrders(list.length);
+    $('confirm-title').textContent = `Cancel ${noun}?`;
+    $('confirm-text').textContent = [
+      list.length === 1 ? `${list[0].id} for ${list[0].customer} (${money.format(list[0].total)} USD) moves to Cancelled.` : `${nOrders(list.length)} worth ${money.format(list.reduce((s, o) => s + o.total, 0))} USD move to Cancelled.`,
+      paid ? `${count.format(paid)} with money received: cancelling does not refund it.` : '',
+      skipped ? `${count.format(skipped)} other selected ${skipped === 1 ? 'order is' : 'orders are'} left unchanged.` : '',
+    ].filter(Boolean).join(' ');
+    $('confirm-no').textContent = list.length === 1 ? 'Keep order' : 'Keep orders';
+    $('confirm-ok').textContent = `Cancel ${noun}`;
+    pending = { back };
+    $('confirm').hidden = $('backdrop').hidden = false;
+    $('page').inert = true;
+    $('confirm-no').focus();
+    $('confirm-ok').onclick = () => {
+      $('confirm').hidden = $('backdrop').hidden = true;
+      $('page').inert = false;
+      apply();
+    };
+  }
+
+  // Row menu
+  const menu = $('menu');
+  let menuButton = null;
+  function openMenu(button) {
+    closeMenu();
+    menuButton = button;
+    const o = orders.find((x) => x.id === button.dataset.menu);
+    const item = (act, ic, label, red) => `<button type="button" role="menuitem" tabindex="-1" data-act="${act}" class="flex h-8 w-full items-center gap-2 px-3 text-left hover:bg-slate-100 ${red ? 'border-t border-slate-200 text-red-700' : ''}">${icon(ic)}${label}</button>`;
+    menu.innerHTML = item('open', 'eye', 'Open order') + Object.entries(ACTIONS).filter(([, a]) => a.from.includes(o.status)).map(([k, a]) => item(k, a.icon, a.one || a.label, a.danger)).join('');
+    menu.setAttribute('aria-label', `Actions for order ${o.id}`);
+    button.setAttribute('aria-expanded', 'true');
+    menu.hidden = false;
+    const r = button.getBoundingClientRect();
+    menu.style.top = (r.bottom + menu.offsetHeight + 4 < innerHeight ? r.bottom + 4 : r.top - menu.offsetHeight - 4) + 'px';
+    menu.style.left = Math.max(4, r.right - menu.offsetWidth) + 'px';
+    menu.firstElementChild.focus({ preventScroll: true });
+  }
+  function closeMenu(back) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    menuButton.setAttribute('aria-expanded', 'false');
+    if (back) menuButton.focus({ preventScroll: true });
+  }
+
+  function exportCsv() {
+    const list = chosen().length ? chosen() : matches;
+    // A leading = + - @ would run as a formula in a spreadsheet.
+    const cell = (v) => `"${String(v).replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
+    const lines = [['Order', 'Customer', 'Created', 'Status', 'Payment', 'Owner', 'Items', 'Total (USD)'], ...list.map((o) => [o.id, o.customer, day(o.createdAt), o.status, o.payment, o.owner, o.items, o.total.toFixed(2)])];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map((l) => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'orders.csv' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`${nOrders(list.length)} exported to orders.csv.`);
+  }
+
+  // Build the fixed parts
+  $('tabs').innerHTML = ['', ...STATUSES].map((s) => `<button type="button" data-tab="${s}" class="h-9 border-b-2 border-transparent px-3 text-slate-700 hover:text-slate-900 aria-pressed:border-blue-700 aria-pressed:font-medium aria-pressed:text-slate-900">${s || 'All'} <span class="tnum text-slate-600"></span></button>`).join('');
+  $('payment').innerHTML = '<option value="">All payments</option>' + PAYMENTS.map((p) => `<option>${p}</option>`).join('');
+  $('owner').innerHTML = '<option value="">All owners</option>' + OWNERS.map((o) => `<option>${esc(o)}</option>`).join('');
+  $('head').innerHTML = '<th scope="col" class="w-10 px-2" data-no-print><label class="flex size-6 items-center justify-center"><input type="checkbox" id="select-page" class="size-4" aria-label="Select all orders on this page"></label></th>'
+    + COLUMNS.map(([key, label, numeric, sortable]) => `<th scope="col" class="px-3 font-medium ${numeric ? 'text-right' : 'text-left'}">${sortable ? `<button type="button" data-sort="${key}" class="inline-flex h-6 items-center gap-1 align-middle ${numeric ? 'flex-row-reverse text-right' : ''}"><span>${label}</span>${icon('up')}</button>` : label}</th>`).join('')
+    + '<th scope="col" class="w-12 px-2" data-no-print><span class="sr-only">Actions</span></th>';
+  $('bulk-actions').innerHTML = Object.entries(ACTIONS).map(([k, a]) => `<button type="button" data-bulk="${k}" class="inline-flex h-8 items-center gap-1.5 rounded border bg-white px-3 aria-disabled:cursor-default aria-disabled:border-slate-200 aria-disabled:text-slate-500 ${a.danger ? 'border-red-300 text-red-700' : 'border-slate-300'}">${icon(a.icon)}<span class="tnum">${a.label}</span></button>`).join('');
+  $('s-loading').innerHTML = '<div class="h-10 border-b border-slate-200 bg-slate-50"></div>' + '<div class="flex h-10 items-center gap-6 border-b border-slate-200 px-3"><div class="h-3 w-20 rounded bg-slate-200"></div><div class="h-3 w-48 rounded bg-slate-200"></div><div class="h-3 w-24 rounded bg-slate-200"></div><div class="ml-auto h-3 w-20 rounded bg-slate-200"></div></div>'.repeat(10);
+
+  // Events
+  $('tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) update({ status: t.dataset.tab }, true); });
+  let timer;
+  $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => update({ q: $('q').value.trim() }), 300); });
+  for (const k of ['payment', 'owner', 'from', 'to']) $(k).addEventListener('change', () => update({ [k]: $(k).value }));
+  function clearFilters() {
+    clearTimeout(timer);
+    update({ status: '', q: '', payment: '', owner: '', from: '', to: '' });
+    showControls();
+    $('q').focus();
+  }
+  $('chips').addEventListener('click', (e) => {
+    const key = e.target.closest('[data-remove]')?.dataset.remove;
+    if (!key) return;
+    if (key === 'all') { // keeps the status tab, which is a view rather than a chip
+      clearTimeout(timer);
+      update({ q: '', payment: '', owner: '', from: '', to: '' });
+    } else update({ [key]: '' });
+    showControls();
+    ($('chips').hidden ? $('q') : $('chips').querySelector('button')).focus();
+  });
+  $('empty-action').addEventListener('click', () => (orders.length ? clearFilters() : (location.hash = 'new')));
+  $('head').addEventListener('click', (e) => {
+    const key = e.target.closest('[data-sort]')?.dataset.sort;
+    if (!key) return;
+    // ascending, then descending, then back to the default
+    const next = ui.sort === key ? '-' + key : ui.sort === '-' + key ? DEFAULTS.sort : key;
+    update({ sort: next === ui.sort ? key : next });
+  });
+  document.querySelector('table').addEventListener('change', (e) => {
+    if (e.target.id === 'select-page') boxes().forEach((c) => (c.checked = e.target.checked));
+    selected = new Set(boxes().filter((c) => c.checked).map((c) => c.dataset.select));
+    allMatching = false;
+    renderSelection();
+    $('live').textContent = selected.size ? `${nOrders(selected.size)} selected` : 'No orders selected';
+  });
+  $('bulk-all').addEventListener('click', () => { allMatching = true; renderSelection(); $('bulk-clear').focus(); $('live').textContent = `All ${nOrders(matches.length)} selected`; });
+  $('bulk-clear').addEventListener('click', () => { selected.clear(); allMatching = false; renderSelection(); $('select-page').focus(); $('live').textContent = 'No orders selected'; });
+  $('bulk-actions').addEventListener('click', (e) => { const b = e.target.closest('[data-bulk]'); if (b) run(b.dataset.bulk, chosen(), b); });
+  $('size').addEventListener('change', () => update({ size: Number($('size').value) }));
+  for (const [id, step] of [['prev', -1], ['next', 1]]) $(id).addEventListener('click', () => { if ($(id).getAttribute('aria-disabled') !== 'true') update({ page: ui.page + step }, true); });
+  $('btn-export').addEventListener('click', exportCsv);
+  $('retry').addEventListener('click', () => { location.href = location.pathname; });
+  $('rows').addEventListener('click', (e) => { const b = e.target.closest('[data-menu]'); if (b) b.getAttribute('aria-expanded') === 'true' ? closeMenu(true) : openMenu(b); });
+  menu.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    const id = menuButton.dataset.menu, back = menuButton;
+    closeMenu(true);
+    if (act === 'open') location.hash = id;
+    else run(act, [orders.find((o) => o.id === id)], back);
+  });
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.children], i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: -1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); items.at(to % items.length).focus(); }
+    if (e.key === 'Tab' || e.key === 'Escape') { e.stopPropagation(); closeMenu(true); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#menu, [data-menu]')) closeMenu(); });
+  addEventListener('scroll', () => closeMenu(true), true);
+  addEventListener('resize', () => closeMenu(true));
+  $('confirm').addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') { e.preventDefault(); $(e.target.id === 'confirm-ok' ? 'confirm-no' : 'confirm-ok').focus(); }
+  });
+  $('confirm-no').addEventListener('click', closeConfirm);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeConfirm(); });
+  addEventListener('popstate', () => {
+    const before = JSON.stringify(ui);
+    readUrl();
+    if (JSON.stringify(ui) !== before) { selected.clear(); allMatching = false; render(); }
+  });
+
+  readUrl();
+  render();
+  setTimeout(() => { loading = false; render(); }, 400);
+</script>
+</body>
+</html>

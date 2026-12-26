@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support desk · Brightwell</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-variant-numeric: tabular-nums; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+  dialog { margin: 0 0 0 auto; height: 100%; max-height: 100%; width: min(480px, 100%); padding: 0; }
+  dialog::backdrop { background: rgba(15,23,42,.35); }
+  section { scroll-margin-top: 5rem; }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-900 text-sm">
+
+<header class="sticky top-0 z-20 bg-white border-b border-slate-200">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+    <div>
+      <h1 class="text-base font-semibold">Brightwell Support desk</h1>
+      <p class="text-xs text-slate-500">Amara Okafor, Head of Customer Support</p>
+    </div>
+    <nav class="flex gap-4 text-slate-600">
+      <a class="hover:text-indigo-700" href="#next">Act next</a>
+      <a class="hover:text-indigo-700" href="#queue">Queue</a>
+      <a class="hover:text-indigo-700" href="#team">Team</a>
+    </nav>
+    <div class="ml-auto flex items-center gap-3">
+      <div class="text-right">
+        <div id="clock" class="font-semibold"></div>
+        <div class="text-xs text-slate-500">Demo data · countdowns are live</div>
+      </div>
+      <button id="copyBtn" class="border border-slate-300 rounded-md px-3 py-1.5 bg-white hover:bg-slate-50">Copy status update</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-4 space-y-4">
+  <div id="headline" role="status"></div>
+  <div id="kpis" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+
+  <div class="grid lg:grid-cols-3 gap-4 items-start">
+    <section id="next" class="lg:col-span-2 bg-white rounded-lg border border-slate-200">
+      <div class="px-4 py-3 border-b border-slate-200">
+        <h2 class="font-semibold">Act next</h2>
+        <p class="text-xs text-slate-500">Breached first, then whatever runs out soonest. Waiting-on-customer tickets are paused and left out.</p>
+      </div>
+      <ul id="nextList" class="divide-y divide-slate-100"></ul>
+    </section>
+    <div class="space-y-4">
+      <section class="bg-white rounded-lg border border-slate-200 p-4" id="today"></section>
+      <section class="bg-white rounded-lg border border-slate-200 p-4" id="ahead"></section>
+    </div>
+  </div>
+
+  <section id="queue" class="bg-white rounded-lg border border-slate-200">
+    <div class="px-4 py-3 border-b border-slate-200 space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="font-semibold mr-2">Today's queue</h2>
+        <div id="views" class="flex flex-wrap gap-1"></div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <input id="search" type="search" aria-label="Search tickets" placeholder="Search ticket, customer or subject  ( / )" class="border border-slate-300 rounded-md px-3 py-1.5 w-72 max-w-full">
+        <select id="fPri" aria-label="Priority" class="border border-slate-300 rounded-md px-2 py-1.5 bg-white"></select>
+        <select id="fAgent" aria-label="Assignee" class="border border-slate-300 rounded-md px-2 py-1.5 bg-white"></select>
+        <button id="clearBtn" class="text-indigo-700 px-2 hover:underline">Clear filters</button>
+        <span id="count" class="ml-auto self-center text-xs text-slate-500"></span>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left min-w-[860px]">
+        <thead id="thead" class="text-xs text-slate-500 bg-slate-50"></thead>
+        <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="team" class="bg-white rounded-lg border border-slate-200">
+    <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div>
+        <h2 class="font-semibold">Team</h2>
+        <p class="text-xs text-slate-500">Select a name to see that person's tickets.</p>
+      </div>
+      <div id="legend" class="ml-auto flex gap-3 text-xs text-slate-600"></div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left min-w-[860px]">
+        <thead class="text-xs text-slate-500 bg-slate-50">
+          <tr><th class="px-4 py-2 font-medium">Agent</th><th class="px-3 py-2 font-medium w-56">Open load</th><th class="px-3 py-2 font-medium">Breached / due &lt;1h</th><th class="px-3 py-2 font-medium">Solved today</th><th class="px-3 py-2 font-medium">Deadlines met today</th><th class="px-3 py-2 font-medium">Median first reply (7d)</th><th class="px-3 py-2 font-medium">CSAT (7d)</th></tr>
+        </thead>
+        <tbody id="teamRows" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+  </section>
+  <p class="text-xs text-slate-500 pb-6">Deadline targets (first response / resolution, round the clock): Urgent 30m / 4h · High 1h / 8h · Normal 4h / 24h · Low 8h / 72h. Waiting on customer pauses the resolution clock. Data is mock and resets on reload.</p>
+</main>
+
+<dialog id="drawer" aria-labelledby="dTitle"></dialog>
+<div id="toasts" class="fixed bottom-4 left-4 z-30 space-y-2" aria-live="polite"></div>
+
+<script>
+const MIN = 60000;
+const loadedAt = Date.now();
+const start = new Date(); start.setHours(10, 42, 0, 0);
+const now = () => start.getTime() + (Date.now() - loadedAt);
+const midnight = new Date(start).setHours(0, 0, 0, 0);
+
+const SLA = { Urgent:{r:30,s:240}, High:{r:60,s:480}, Normal:{r:240,s:1440}, Low:{r:480,s:4320} };
+const PRI = ['Urgent','High','Normal','Low'];
+const PCOL = { Urgent:'#b91c1c', High:'#ea580c', Normal:'#4f46e5', Low:'#94a3b8' };
+const CAP = 7;
+
+// sla7/frt/csat are trailing 7-day figures
+const agents = [
+  { id:'pn', name:'Priya Nair',      state:'Available', frt:'18m', csat:4.8, solved:7 },
+  { id:'tm', name:'Theo Marsh',      state:'On break',  frt:'34m', csat:4.5, solved:4 },
+  { id:'lf', name:'Lucia Ferreira',  state:'Available', frt:'22m', csat:4.7, solved:6 },
+  { id:'jo', name:'Jonah Okoro',     state:'On a call', frt:'41m', csat:4.3, solved:3 },
+  { id:'mh', name:'Mei Huang',       state:'Available', frt:'15m', csat:4.9, solved:8 },
+  { id:'sb', name:'Sam Bielski',     state:'Available', frt:'29m', csat:4.4, solved:2 },
+  { id:'ar', name:'Aisha Rahman',    state:'Off today', frt:'26m', csat:4.6, solved:0 },
+];
+const agent = id => agents.find(a => a.id === id);
+const aName = id => id ? agent(id).name : 'Unassigned';
+
+// [num, priority, customer, contact, subject, assignee, status, minutes left on next deadline, first reply sent]
+const seed = [
+ [4821,'Urgent','Northwind Logistics','Dana Ruiz','All users locked out after SSO change','tm','Open',-24,1],
+ [4830,'Urgent','Halcyon Health','Dr. Kofi Mensah','Appointment export returns other clinic’s rows','', 'New',11,0],
+ [4798,'High','Ferrous & Co','Ingrid Sol','Invoices duplicated in March billing run','jo','Open',-73,1],
+ [4827,'High','Quillon Media','Pat Lindqvist','Webhooks delayed by 40 minutes','tm','New',-6,0],
+ [4815,'Urgent','Tessellate Bank','Ruth Adeyemi','Audit log missing entries since 06:00','pn','Open',38,1],
+ [4833,'High','Orchard Retail','Miguel Santos','Checkout sync failing for two stores','', 'New',33,0],
+ [4802,'High','Juniper Schools','Alex Kim','Bulk invite stops at 200 rows','tm','Open',52,1],
+ [4809,'Normal','Cobalt Freight','Nadia Petrova','Report totals off by rounding','jo','Open',95,1],
+ [4825,'High','Marlow Legal','Imran Qureshi','Two-factor codes arriving late','lf','Open',130,1],
+ [4831,'Normal','Pinecrest Hotels','Sofia Brandt','How to move a property between accounts','', 'New',166,0],
+ [4790,'Normal','Vantage Studio','Leo Martin','Dashboard filters reset on refresh','sb','Open',205,1],
+ [4828,'Normal','Northwind Logistics','Dana Ruiz','Add cost centre field to exports','mh','New',222,0],
+ [4811,'High','Halcyon Health','Mara Quinn','Calendar integration shows wrong time zone','pn','Open',260,1],
+ [4787,'Normal','Ferrous & Co','Ingrid Sol','Permission role cannot view archived orders','jo','Open',310,1],
+ [4819,'Low','Bramble Foods','Owen Price','Logo looks blurry on printed receipts','sb','New',355,0],
+ [4804,'Normal','Quillon Media','Pat Lindqvist','API rate limit question before launch','lf','Open',405,1],
+ [4808,'Urgent','Cobalt Freight','Nadia Petrova','Driver app crashes on proof of delivery','mh','Pending',75,1],
+ [4781,'Normal','Juniper Schools','Alex Kim','Term dates import needs a template','lf','Pending',600,1],
+ [4794,'High','Tessellate Bank','Ruth Adeyemi','IP allow list not applying to API keys','pn','Open',190,1],
+ [4772,'Low','Marlow Legal','Imran Qureshi','Feature request: saved search folders','sb','Open',1880,1],
+ [4813,'Normal','Orchard Retail','Miguel Santos','Stock alerts sent to former employee','tm','Open',520,1],
+ [4766,'Low','Pinecrest Hotels','Sofia Brandt','Update billing address on past invoices','jo','Pending',2400,1],
+ [4823,'Normal','Vantage Studio','Leo Martin','CSV upload rejects accented names','jo','Open',700,1],
+ [4826,'Low','Cobalt Freight','Nadia Petrova','Dark mode for warehouse tablets','', 'New',430,0],
+];
+
+const tickets = seed.map(([num,priority,customer,contact,subject,who,status,left,replied]) => {
+  const t = { num, priority, customer, contact, subject, assignee:who, status, notes:[] };
+  const s = SLA[priority];
+  if (!replied) {
+    t.respondBy = start.getTime() + left*MIN;
+    t.created = t.respondBy - s.r*MIN;
+    t.resolveBy = t.created + s.s*MIN;
+    t.respondedAt = null;
+  } else {
+    t.resolveBy = start.getTime() + left*MIN;
+    t.created = Math.min(t.resolveBy - s.s*MIN, start.getTime() - 25*MIN);
+    t.respondBy = t.created + s.r*MIN;
+    t.respondedAt = t.created + Math.round(s.r*.6)*MIN;
+    if (status === 'Pending') t.pausedLeft = left*MIN;
+  }
+  return t;
+});
+tickets.find(t=>t.num===4821).notes.push({who:'Theo Marsh', at:start.getTime()-50*MIN, text:'Reproduced. Waiting on engineering to roll back the identity provider config.'});
+tickets.find(t=>t.num===4798).notes.push({who:'Jonah Okoro', at:start.getTime()-130*MIN, text:'Finance confirmed 31 duplicates. Credit notes drafted, not yet sent.'});
+
+// Solved earlier today
+const custs = [...new Set(seed.map(s=>s[2]))];
+const subs = ['Password reset not arriving','Plan upgrade question','Export stuck at 99%','User cannot edit profile','Invoice copy request','Notification settings unclear','Slow search results','New admin setup'];
+let k = 0;
+agents.forEach(a => {
+  for (let i=0;i<a.solved;i++,k++) {
+    const priority = PRI[[2,1,2,3,2,0,1,2][k%8]], s = SLA[priority];
+    const resolvedAt = midnight + (420 + (k*47)%218)*MIN;
+    const late = k===5 || k===17 || k===22;
+    const dur = late ? s.s+35 : 20 + (k*31)%Math.min(s.s-30, 300);
+    const created = resolvedAt - dur*MIN;
+    tickets.push({ num:4600+k*3, priority, customer:custs[(k*5)%custs.length], contact:'', subject:subs[k%subs.length], assignee:a.id, status:'Solved', notes:[],
+      created, respondBy:created+s.r*MIN, respondedAt:created+Math.min(s.r*.5, dur*.5)*MIN, resolveBy:created+s.s*MIN, resolvedAt });
+  }
+});
+
+const state = { view:'open', q:'', pri:'', agent:'', sort:'due', dir:1, openNum:null, drafts:{} };
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byNum = n => tickets.find(t => t.num === +n);
+const isOpen = t => t.status !== 'Solved';
+
+function due(t) {
+  if (t.status === 'Solved') return null;
+  const kind = t.respondedAt ? 'Resolution' : 'First response';
+  if (t.status === 'Pending') return { kind, left:t.pausedLeft, paused:true };
+  return { kind, at: t.respondedAt ? t.resolveBy : t.respondBy, left: (t.respondedAt ? t.resolveBy : t.respondBy) - now() };
+}
+function band(t) {
+  const d = due(t);
+  if (!d) return 'done';
+  if (d.paused) return 'paused';
+  if (d.left < 0) return 'breached';
+  if (d.left < 60*MIN) return 'hour';
+  if (d.left < 240*MIN) return 'soon';
+  return 'ok';
+}
+const BAND = {
+  breached:'bg-red-700 text-white', hour:'bg-amber-200 text-amber-950', soon:'bg-yellow-50 text-yellow-900 ring-1 ring-yellow-300',
+  ok:'bg-slate-100 text-slate-700', paused:'bg-slate-100 text-slate-500', done:'bg-emerald-50 text-emerald-800'
+};
+function dur(ms) {
+  const m = Math.floor(Math.abs(ms)/MIN);
+  if (m < 60) return m + 'm';
+  if (m < 1440) return Math.floor(m/60) + 'h ' + String(m%60).padStart(2,'0') + 'm';
+  return Math.floor(m/1440) + 'd ' + Math.floor(m%1440/60) + 'h';
+}
+function leftText(t) {
+  const d = due(t);
+  if (!d) return 'Solved';
+  if (d.paused) return 'Paused · ' + (d.left<0 ? dur(d.left)+' over' : dur(d.left)+' left');
+  if (d.left < 0) return 'Breached ' + dur(d.left) + ' ago';
+  if (d.left < 10*MIN) { const s = Math.floor(d.left/1000); return Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s left'; }
+  return dur(d.left) + ' left';
+}
+const pill = t => `<span class="inline-block whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ${BAND[band(t)]}" data-left="${t.num}">${leftText(t)}</span>`;
+const hhmm = ms => new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+const stamp = ms => (ms < midnight || ms >= midnight+1440*MIN ? new Date(ms).toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'})+' ' : '') + hhmm(ms);
+const priTag = p => `<span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="w-2 h-2 rounded-full" style="background:${PCOL[p]}"></span>${p}</span>`;
+
+const load = id => tickets.filter(t => isOpen(t) && t.assignee === id);
+const active = id => load(id).filter(t => t.status !== 'Pending').length;
+function suggestFor(t) {
+  return agents.filter(a => a.state === 'Available' && a.id !== t.assignee)
+    .sort((a,b) => active(a.id) - active(b.id))[0];
+}
+const urgencySort = (a,b) => due(a).left - due(b).left;
+const needsOwner = t => !t.assignee || ['On break','Off today'].includes(agent(t.assignee).state);
+
+function assignSelect(t, extra='') {
+  return `<select data-assign="${t.num}" data-key="as-${t.num}-${extra}" aria-label="Assignee for ticket ${t.num}" class="border border-slate-300 rounded-md px-1.5 py-1 bg-white max-w-[11rem] ${t.assignee?'':'border-amber-500 bg-amber-50'}">
+    <option value="">Unassigned</option>${agents.map(a=>`<option value="${a.id}" ${a.id===t.assignee?'selected':''}>${a.name}${a.state!=='Available'?' ('+a.state.toLowerCase()+')':''}</option>`).join('')}</select>`;
+}
+const btn = (act, num, label, primary, where='') => `<button data-act="${act}" data-num="${num}" data-key="${act}-${num}-${where}" class="rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap ${primary?'bg-indigo-600 text-white hover:bg-indigo-700':'border border-slate-300 bg-white hover:bg-slate-50'}">${label}</button>`;
+
+const VIEWS = {
+  open:['All open', isOpen],
+  breached:['Breached', t=>band(t)==='breached'],
+  hour:['Due < 1h', t=>band(t)==='hour'],
+  soon:['Due 1–4h', t=>band(t)==='soon'],
+  unassigned:['Unassigned', t=>isOpen(t)&&!t.assignee],
+  pending:['Waiting on customer', t=>t.status==='Pending'],
+  solved:['Solved today', t=>t.status==='Solved' && t.resolvedAt>=midnight],
+};
+
+function metStats(list) {
+  let met=0, total=0;
+  list.forEach(t => {
+    if (t.respondedAt && t.respondedAt >= midnight) { total++; if (t.respondedAt <= t.respondBy) met++; }
+    else if (!t.respondedAt && isOpen(t) && t.respondBy < now()) total++;
+    if (t.resolvedAt) { total++; if (t.resolvedAt <= t.resolveBy) met++; }
+    else if (t.respondedAt && t.status!=='Pending' && t.resolveBy < now()) total++;
+  });
+  return { met, total, pct: total ? Math.round(met/total*100) : null };
+}
+
+function renderSummary() {
+  const n = v => tickets.filter(VIEWS[v][1]).length;
+  const b = n('breached'), h = n('hour');
+  const stranded = tickets.filter(t => ['breached','hour'].includes(band(t)) && needsOwner(t));
+  $('#headline').innerHTML = (b||h)
+    ? `<div class="rounded-lg border ${b?'border-red-300 bg-red-50':'border-amber-300 bg-amber-50'} px-4 py-3">
+        <p class="font-semibold">${b} past deadline, ${h} more due within the hour.</p>
+        ${stranded.length ? `<p class="text-slate-700">${stranded.length} of them ${stranded.length===1?'has':'have'} nobody at the desk: ${stranded.map(t=>`<button data-open="${t.num}" data-key="hl-${t.num}" class="underline text-indigo-800">#${t.num}</button> (${esc(t.assignee?aName(t.assignee)+', '+agent(t.assignee).state.toLowerCase():'unassigned')})`).join(', ')}.</p>` : ''}
+      </div>`
+    : `<div class="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 font-semibold">Nothing is breached or due within the hour.</div>`;
+  const solved = n('solved');
+  const tiles = [['open','Open tickets','not yet solved'],['breached','Breached','past deadline now'],['hour','Due < 1h','act now'],['soon','Due 1–4h','plan for it'],['unassigned','Unassigned','need an owner'],['solved','Solved today',`${tickets.filter(t=>t.created>=midnight).length} arrived today`]];
+  $('#kpis').innerHTML = tiles.map(([v,label,sub]) => {
+    const c = v==='solved'?solved:n(v);
+    const tone = v==='breached'&&c ? 'text-red-700' : v==='hour'&&c ? 'text-amber-700' : '';
+    return `<button data-view="${v}" data-jump="1" data-key="kpi-${v}" class="text-left bg-white rounded-lg border p-3 hover:border-indigo-400 ${state.view===v?'border-indigo-500 ring-1 ring-indigo-500':'border-slate-200'}">
+      <div class="text-xs text-slate-500">${label}</div><div class="text-2xl font-semibold ${tone}">${c}</div><div class="text-xs text-slate-500">${sub}</div></button>`;
+  }).join('');
+  document.title = (b+h ? `(${b+h}) ` : '') + 'Support desk · Brightwell';
+}
+
+let showAllNext = false;
+function renderNext() {
+  const all = tickets.filter(t => ['breached','hour','soon'].includes(band(t))).sort(urgencySort);
+  const list = showAllNext ? all : all.slice(0,7);
+  $('#nextList').innerHTML = (list.map(t => {
+    const d = due(t), s = needsOwner(t) && suggestFor(t);
+    return `<li class="px-4 py-3 flex flex-wrap gap-3 items-start">
+      <div class="w-36 shrink-0">${pill(t)}<div class="text-xs text-slate-500 mt-1">${d.kind} · ${stamp(d.at)}</div></div>
+      <div class="flex-1 min-w-[14rem]">
+        <button data-open="${t.num}" data-key="nx-${t.num}" class="text-left font-medium hover:text-indigo-700">${esc(t.subject)}</button>
+        <div class="text-xs text-slate-500 flex flex-wrap gap-x-2">${priTag(t.priority)}<span>#${t.num}</span><span>${esc(t.customer)}</span><span>${esc(aName(t.assignee))}${t.assignee && agent(t.assignee).state!=='Available' ? ' · '+agent(t.assignee).state.toLowerCase() : ''}</span></div>
+      </div>
+      <div class="flex gap-2 items-center flex-wrap">
+        ${s ? btn('give', t.num, 'Give to '+s.name.split(' ')[0], true, 'nx') : ''}
+        ${!t.respondedAt ? btn('reply', t.num, 'Mark replied', !s, 'nx') : btn('solve', t.num, 'Solve', false, 'nx')}
+      </div></li>`;
+  }).join('') || '<li class="px-4 py-8 text-center text-slate-500">Nothing runs out in the next 4 hours.</li>')
+  + (all.length > 7 ? `<li class="px-4 py-2"><button id="moreNext" data-key="more" class="text-indigo-700 hover:underline">${showAllNext?'Show fewer':`Show ${all.length-7} more due within 4 hours`}</button></li>` : '');
+}
+
+function renderToday() {
+  const m = metStats(tickets);
+  const lastH = new Date(now()).getHours(), hours = [];
+  for (let h = 6; h <= Math.max(6,lastH); h++) hours.push(h);
+  const inHour = (ms,h) => ms && ms>=midnight && new Date(ms).getHours()===h;
+  const data = hours.map(h => ({ h, a:tickets.filter(t=>inHour(t.created,h)).length, s:tickets.filter(t=>inHour(t.resolvedAt,h)).length }));
+  const max = Math.max(1, ...data.flatMap(d=>[d.a,d.s])), W = 300, step = W/data.length;
+  const bars = data.map((d,i) => {
+    const x = i*step + step/2, hgt = v => v/max*70;
+    return `<g><title>${d.h}:00 — ${d.a} arrived, ${d.s} solved</title>
+      <rect x="${x-11}" y="${80-hgt(d.a)}" width="10" height="${hgt(d.a)}" rx="2" fill="#94a3b8"/>
+      <rect x="${x+1}" y="${80-hgt(d.s)}" width="10" height="${hgt(d.s)}" rx="2" fill="#059669"/>
+      <text x="${x}" y="94" text-anchor="middle" font-size="9" fill="#64748b">${d.h}</text></g>`;
+  }).join('');
+  $('#today').innerHTML = `<h2 class="font-semibold">Today</h2>
+    <div class="flex items-baseline gap-2 mt-2"><span class="text-2xl font-semibold ${m.pct!==null&&m.pct<90?'text-red-700':'text-emerald-700'}">${m.pct===null?'–':m.pct+'%'}</span><span class="text-slate-600">deadlines met · target 90%</span></div>
+    <p class="text-xs text-slate-500">${m.met} of ${m.total} response and resolution deadlines</p>
+    <p class="text-xs mt-3 mb-1 text-slate-600"><span class="inline-block w-2 h-2 bg-slate-400 mr-1"></span>Arrived <span class="inline-block w-2 h-2 bg-emerald-600 ml-3 mr-1"></span>Solved, by hour (peak ${max})</p>
+    <svg viewBox="0 0 300 98" class="w-full" role="img" aria-label="Tickets arrived and solved by hour: ${data.map(d=>`${d.h}:00 ${d.a} arrived ${d.s} solved`).join('; ')}"><line x1="0" x2="300" y1="80" y2="80" stroke="#cbd5e1"/>${bars}</svg>`;
+}
+
+function renderAhead() {
+  const slots = [0,1,2,3,4,5,6,7].map(i => {
+    const list = tickets.filter(t => { const d = due(t); return d && !d.paused && d.left>=i*60*MIN && d.left<(i+1)*60*MIN; });
+    return { i, list };
+  });
+  const max = Math.max(1, ...slots.map(s=>s.list.length));
+  $('#ahead').innerHTML = `<h2 class="font-semibold">Deadlines coming up</h2><p class="text-xs text-slate-500 mb-2">Next 8 hours, from now</p>` +
+    slots.map(s => `<div class="flex items-center gap-2 py-0.5 text-xs">
+      <span class="w-14 text-slate-500">${s.i?`+${s.i}–${s.i+1}h`:'next 1h'}</span>
+      <span class="flex-1 flex gap-0.5 h-3">${s.list.sort((a,b)=>PRI.indexOf(a.priority)-PRI.indexOf(b.priority)).map(t=>`<button data-open="${t.num}" data-key="ah-${t.num}" title="#${t.num} ${t.priority}: ${esc(t.subject)}" aria-label="Ticket ${t.num}, ${t.priority}" class="h-3 rounded-sm" style="width:${100/max}%;background:${PCOL[t.priority]}"></button>`).join('')}</span>
+      <span class="w-4 text-right font-medium">${s.list.length}</span></div>`).join('');
+}
+
+const COLS = [['num','Ticket'],['priority','Priority'],['customer','Customer'],['status','Status'],['assignee','Assignee'],['due','Next deadline']];
+function renderQueue() {
+  $('#views').innerHTML = Object.entries(VIEWS).map(([k,[label,f]]) => `<button data-view="${k}" data-key="v-${k}" aria-pressed="${state.view===k}" class="rounded-full px-3 py-1 text-xs font-medium ${state.view===k?'bg-slate-900 text-white':'bg-slate-100 hover:bg-slate-200'}">${label} ${tickets.filter(f).length}</button>`).join('');
+  $('#thead').innerHTML = '<tr>' + COLS.map(([k,l]) => `<th class="px-3 py-2 font-medium" aria-sort="${state.sort===k?(state.dir>0?'ascending':'descending'):'none'}"><button data-sort="${k}" data-key="s-${k}" class="hover:text-slate-900">${l} ${state.sort===k?(state.dir>0?'▲':'▼'):''}</button></th>`).join('') + '<th class="px-3 py-2 font-medium">Actions</th></tr>';
+  const q = state.q.trim().toLowerCase().replace(/^#/,'');
+  const val = t => ({ num:t.num, priority:PRI.indexOf(t.priority), customer:t.customer, status:t.status, assignee:aName(t.assignee),
+    due: !due(t) ? -t.resolvedAt : due(t).paused ? 1e12+due(t).left : due(t).left })[state.sort];
+  const list = tickets.filter(VIEWS[state.view][1])
+    .filter(t => (!state.pri || t.priority===state.pri) && (!state.agent || (state.agent==='none' ? !t.assignee : t.assignee===state.agent)))
+    .filter(t => !q || `${t.num} ${t.customer} ${t.subject} ${t.contact}`.toLowerCase().includes(q))
+    .sort((a,b) => { const x=val(a), y=val(b); return (x>y?1:x<y?-1:0)*state.dir; });
+  $('#count').textContent = `${list.length} ticket${list.length===1?'':'s'} shown`;
+  $('#rows').innerHTML = list.map(t => `<tr class="hover:bg-slate-50 ${band(t)==='breached'?'bg-red-50/60':''}">
+    <td class="px-3 py-2"><button data-open="${t.num}" data-key="q-${t.num}" class="text-left hover:text-indigo-700"><span class="text-slate-500">#${t.num}</span> <span class="font-medium">${esc(t.subject)}</span></button></td>
+    <td class="px-3 py-2">${priTag(t.priority)}</td>
+    <td class="px-3 py-2">${esc(t.customer)}</td>
+    <td class="px-3 py-2 whitespace-nowrap">${t.status==='Pending'?'Waiting on customer':t.status}</td>
+    <td class="px-3 py-2">${isOpen(t)?assignSelect(t,'q'):esc(aName(t.assignee))}</td>
+    <td class="px-3 py-2">${pill(t)}<div class="text-xs text-slate-500">${due(t)?due(t).kind:'at '+stamp(t.resolvedAt)}</div></td>
+    <td class="px-3 py-2"><div class="flex gap-1">${!isOpen(t) ? btn('reopen',t.num,'Reopen',false,'q') : t.status==='Pending' ? btn('resume',t.num,'Customer replied',false,'q') : (!t.respondedAt ? btn('reply',t.num,'Mark replied',false,'q') : btn('wait',t.num,'Wait on customer',false,'q')) + btn('solve',t.num,'Solve',false,'q')}</div></td>
+  </tr>`).join('') || `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">No tickets match. Try another view or clear the filters.</td></tr>`;
+}
+
+function renderTeam() {
+  $('#legend').innerHTML = PRI.map(priTag).join('');
+  const maxLoad = Math.max(CAP, ...agents.map(a=>load(a.id).length));
+  $('#teamRows').innerHTML = agents.map(a => {
+    const l = load(a.id), br = l.filter(t=>band(t)==='breached').length, hr = l.filter(t=>band(t)==='hour').length;
+    const solved = tickets.filter(t=>t.assignee===a.id && t.status==='Solved' && t.resolvedAt>=midnight).length;
+    const m = metStats(tickets.filter(t=>t.assignee===a.id));
+    const dot = {Available:'bg-emerald-500','On a call':'bg-sky-500','On break':'bg-amber-500','Off today':'bg-slate-400'}[a.state];
+    const waiting = l.filter(t=>t.status==='Pending').length;
+    return `<tr class="${state.agent===a.id?'bg-indigo-50':''}">
+      <td class="px-4 py-2"><button data-agent="${a.id}" data-key="ag-${a.id}" class="font-medium hover:text-indigo-700">${a.name}</button><div class="text-xs text-slate-500"><span class="inline-block w-2 h-2 rounded-full mr-1 ${dot}"></span>${a.state}</div></td>
+      <td class="px-3 py-2"><div class="flex gap-0.5 h-3 bg-slate-100 rounded" title="${PRI.map(p=>p+': '+l.filter(t=>t.priority===p).length).join(', ')}">${PRI.map(p=>{const c=l.filter(t=>t.priority===p).length; return c?`<span class="h-3 rounded-sm" style="width:${c/maxLoad*100}%;background:${PCOL[p]}"></span>`:''}).join('')}</div>
+        <div class="text-xs text-slate-500 mt-1">${l.length} open${waiting?`, ${waiting} waiting`:''}${l.length-waiting>=CAP?' · <b class="text-red-700">at capacity</b>':''}</div></td>
+      <td class="px-3 py-2">${br||hr?`${br?`<span class="text-red-700 font-semibold">${br} breached</span>`:''}${br&&hr?' · ':''}${hr?`<span class="text-amber-700 font-semibold">${hr} due</span>`:''}`:'<span class="text-slate-400">None</span>'}</td>
+      <td class="px-3 py-2">${solved}</td>
+      <td class="px-3 py-2">${m.pct===null?'–':`<span class="${m.pct<90?'text-red-700 font-semibold':''}">${m.pct}%</span> <span class="text-xs text-slate-500">${m.met}/${m.total}</span>`}</td>
+      <td class="px-3 py-2">${a.frt}</td>
+      <td class="px-3 py-2">${a.csat.toFixed(1)} <span class="text-xs text-slate-500">/ 5</span></td></tr>`;
+  }).join('');
+}
+
+function renderDrawer() {
+  const d = $('#drawer');
+  if (!state.openNum) return;
+  const t = byNum(state.openNum), x = due(t);
+  const row = (k,v) => `<div class="flex justify-between gap-4 py-1.5 border-b border-slate-100"><dt class="text-slate-500">${k}</dt><dd class="text-right">${v}</dd></div>`;
+  d.innerHTML = `<div class="p-5 space-y-4">
+    <div class="flex justify-between gap-3"><div><p class="text-xs text-slate-500">#${t.num} · ${esc(t.customer)}${t.contact?' · '+esc(t.contact):''}</p><h2 id="dTitle" class="text-base font-semibold">${esc(t.subject)}</h2></div>
+      <button data-close data-key="close" class="self-start border border-slate-300 rounded-md px-2 py-1">Close</button></div>
+    <div>${pill(t)} ${x?`<span class="text-xs text-slate-500">${x.kind}${x.paused?'':' due '+stamp(x.at)}</span>`:''}</div>
+    <dl>
+      ${row('Priority', isOpen(t)?`<select data-pri="${t.num}" data-key="pri" aria-label="Priority" class="border border-slate-300 rounded-md px-2 py-1 bg-white">${PRI.map(p=>`<option ${p===t.priority?'selected':''}>${p}</option>`).join('')}</select>`:t.priority)}
+      ${row('Assignee', isOpen(t)?assignSelect(t,'d'):esc(aName(t.assignee)))}
+      ${row('Status', t.status==='Pending'?'Waiting on customer':t.status)}
+      ${row('Created', stamp(t.created))}
+      ${row('First response', t.respondedAt ? `${stamp(t.respondedAt)} · ${t.respondedAt<=t.respondBy?'on time':'<span class="text-red-700">late</span>'}` : 'due '+stamp(t.respondBy))}
+      ${row('Resolution', t.resolvedAt ? `${stamp(t.resolvedAt)} · ${t.resolvedAt<=t.resolveBy?'on time':'<span class="text-red-700">late</span>'}` : x.paused?'clock paused':'due '+stamp(t.resolveBy))}
+    </dl>
+    <div class="flex flex-wrap gap-2">${!isOpen(t) ? btn('reopen',t.num,'Reopen',true,'d') : t.status==='Pending' ? btn('resume',t.num,'Customer replied',true,'d') : (!t.respondedAt?btn('reply',t.num,'Mark replied',true,'d'):btn('wait',t.num,'Wait on customer',false,'d'))+btn('solve',t.num,'Solve',false,'d')}</div>
+    <div><h3 class="font-semibold mb-1">Internal notes</h3>
+      ${t.notes.map(n=>`<div class="bg-slate-50 rounded-md p-2 mb-2"><p class="text-xs text-slate-500">${esc(n.who)} · ${stamp(n.at)}</p><p class="whitespace-pre-wrap">${esc(n.text)}</p></div>`).join('') || '<p class="text-slate-500 mb-2">No notes yet.</p>'}
+      <textarea id="note" data-key="note" rows="3" aria-label="New note" placeholder="Leave a note for the team" class="w-full border border-slate-300 rounded-md p-2">${esc(state.drafts[t.num]||'')}</textarea>
+      <button data-note="${t.num}" data-key="addnote" class="mt-1 border border-slate-300 rounded-md px-3 py-1">Add note</button></div>
+  </div>`;
+}
+
+function render() {
+  const key = document.activeElement?.dataset?.key;
+  renderSummary(); renderNext(); renderToday(); renderAhead(); renderQueue(); renderTeam(); renderDrawer();
+  if (key) { const el = [...document.querySelectorAll(`[data-key="${key}"]`)].find(e => !$('#drawer').open || $('#drawer').contains(e)); el?.focus({preventScroll:true}); }
+  signature = sig();
+}
+
+function toast(msg, undo) {
+  const el = document.createElement('div');
+  el.className = 'bg-slate-900 text-white rounded-lg px-4 py-2 shadow-lg flex gap-4 items-center';
+  el.innerHTML = `<span>${esc(msg)}</span>`;
+  if (undo) { const b = document.createElement('button'); b.textContent = 'Undo'; b.className = 'underline font-semibold'; b.onclick = () => { undo(); el.remove(); render(); }; el.append(b); }
+  // inside the open dialog so it stays clickable above the backdrop
+  ($('#drawer').open ? $('#drawer') : $('#toasts')).append(el);
+  if ($('#drawer').open) el.classList.add('fixed','bottom-4','right-4');
+  setTimeout(() => el.remove(), 7000);
+}
+
+function change(t, fn, msg) {
+  const before = { ...t };
+  fn();
+  render();
+  toast(msg, () => { Object.keys(t).forEach(k => delete t[k]); Object.assign(t, before); });
+}
+
+function act(kind, t) {
+  if (kind === 'give') { const a = suggestFor(t); return a && change(t, () => t.assignee = a.id, `#${t.num} assigned to ${a.name}`); }
+  if (kind === 'reply') return change(t, () => { t.respondedAt = now(); t.status = 'Open'; }, `First response logged on #${t.num}`);
+  if (kind === 'wait') return change(t, () => { t.pausedLeft = t.resolveBy - now(); t.status = 'Pending'; }, `#${t.num} waiting on customer, clock paused`);
+  if (kind === 'resume') return change(t, () => { t.resolveBy = now() + t.pausedLeft; t.status = 'Open'; }, `#${t.num} resumed`);
+  if (kind === 'solve') return change(t, () => { if (!t.respondedAt) t.respondedAt = now(); if (t.status==='Pending') t.resolveBy = now() + t.pausedLeft; t.resolvedAt = now(); t.status = 'Solved'; }, `#${t.num} solved`);
+  if (kind === 'reopen') return change(t, () => { t.status = 'Open'; delete t.resolvedAt; }, `#${t.num} reopened`);
+}
+
+function openTicket(num) {
+  state.openNum = +num; renderDrawer();
+  if (!$('#drawer').open) $('#drawer').showModal();
+}
+
+function statusText() {
+  const list = v => tickets.filter(VIEWS[v][1]);
+  const m = metStats(tickets);
+  const line = t => `- #${t.num} ${t.priority}, ${t.customer}: ${t.subject} (${due(t).kind.toLowerCase()}, ${leftText(t).toLowerCase()}, ${aName(t.assignee)})`;
+  return [`Support status ${stamp(now())}`,
+    `${list('open').length} open, ${list('unassigned').length} unassigned, ${list('solved').length} solved today. Deadlines met today: ${m.pct}%.`,
+    '', 'Breached:', ...(list('breached').sort(urgencySort).map(line)), '', 'Due within 1 hour:', ...(list('hour').sort(urgencySort).map(line))].join('\n');
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.open) return openTicket(d.open);
+  if ('close' in d) return $('#drawer').close();
+  if (d.act) return act(d.act, byNum(d.num));
+  if (d.view) { state.view = d.view; if (d.jump) { state.q=''; state.pri=''; state.agent=''; syncFilters(); } render(); if (d.jump) $('#queue').scrollIntoView({behavior:'smooth'}); return; }
+  if (d.sort) { state.dir = state.sort===d.sort ? -state.dir : 1; state.sort = d.sort; return render(); }
+  if (d.agent) { state.agent = d.agent; state.view = 'open'; state.q=''; state.pri=''; syncFilters(); render(); return $('#queue').scrollIntoView({behavior:'smooth'}); }
+  if (d.note) {
+    const t = byNum(d.note), text = (state.drafts[t.num]||'').trim();
+    if (!text) return $('#note').focus();
+    t.notes = [...t.notes, { who:'Amara Okafor', at:now(), text }]; state.drafts[t.num] = ''; return render();
+  }
+  if (b.id === 'moreNext') { showAllNext = !showAllNext; return render(); }
+  if (b.id === 'clearBtn') { Object.assign(state, {view:'open', q:'', pri:'', agent:''}); syncFilters(); return render(); }
+  if (b.id === 'copyBtn') {
+    const text = statusText();
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
+      .then(() => toast('Status update copied'))
+      .catch(() => prompt('Copy this status update', text));
+  }
+});
+
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.assign) { const t = byNum(d.assign), v = e.target.value; change(t, () => t.assignee = v, `#${t.num} ${v?'assigned to '+aName(v):'unassigned'}`); }
+  else if (d.pri) {
+    const t = byNum(d.pri), p = e.target.value;
+    change(t, () => {
+      const old = SLA[t.priority], s = SLA[p];
+      t.priority = p; t.respondBy = t.created + s.r*MIN;
+      const shift = (s.s - old.s)*MIN;
+      t.resolveBy += shift; if (t.status==='Pending') t.pausedLeft += shift;
+    }, `#${t.num} now ${p}, deadlines recalculated`);
+  }
+  else if (e.target.id === 'fPri') { state.pri = e.target.value; render(); }
+  else if (e.target.id === 'fAgent') { state.agent = e.target.value; render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'search') { state.q = e.target.value; renderQueue(); }
+  if (e.target.id === 'note') state.drafts[state.openNum] = e.target.value;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && !$('#drawer').open && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $('#search').focus(); }
+});
+$('#drawer').addEventListener('close', () => { state.openNum = null; });
+$('#drawer').addEventListener('click', e => { if (e.target === $('#drawer')) $('#drawer').close(); });
+
+function syncFilters() { $('#search').value = state.q; $('#fPri').value = state.pri; $('#fAgent').value = state.agent; }
+$('#fPri').innerHTML = '<option value="">All priorities</option>' + PRI.map(p=>`<option>${p}</option>`).join('');
+$('#fAgent').innerHTML = '<option value="">All assignees</option><option value="none">Unassigned</option>' + agents.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+
+const sig = () => tickets.filter(isOpen).map(band).join() + new Date(now()).getMinutes();
+let signature = '';
+const prevBand = new Map(tickets.map(t => [t.num, band(t)]));
+
+function tick() {
+  $('#clock').textContent = new Date(now()).toLocaleString([], {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  tickets.forEach(t => {
+    const b = band(t);
+    if (b === 'breached' && prevBand.get(t.num) === 'hour') toast(`#${t.num} ${t.customer} just breached its ${due(t).kind.toLowerCase()} deadline`);
+    prevBand.set(t.num, b);
+  });
+  document.querySelectorAll('[data-left]').forEach(el => el.textContent = leftText(byNum(el.dataset.left)));
+  // full redraw only on a minute or band change, and never while a dropdown is being used
+  if (sig() !== signature && document.activeElement?.tagName !== 'SELECT') render();
+}
+render(); tick(); setInterval(tick, 1000);
+</script>
+</body>
+</html>

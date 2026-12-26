@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New expense claim - Northwind People &amp; Finance</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style type="text/tailwindcss">
+  @layer components {
+    .fld { @apply mt-1 block w-full min-h-[40px] rounded-md border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/30 aria-[invalid=true]:border-red-600; }
+    .lbl { @apply block text-sm font-medium text-slate-700; }
+    .btn { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60; }
+    .btn-p { @apply btn bg-indigo-700 text-white hover:bg-indigo-800; }
+    .btn-s { @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50; }
+    .btn-t { @apply btn px-2 text-indigo-700 hover:bg-indigo-50; }
+    .card { @apply rounded-lg border border-slate-200 bg-white; }
+    .err { @apply mt-1 text-sm text-red-700; }
+  }
+  dialog::backdrop { background: rgb(15 23 42 / .55); }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-900 antialiased">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:p-2">Skip to content</a>
+
+<header class="border-b border-slate-200 bg-white">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+    <div class="font-bold text-indigo-800">Northwind <span class="font-normal text-slate-500">People &amp; Finance</span></div>
+    <nav class="flex gap-1" aria-label="Expenses">
+      <button class="btn-t" id="navNew" aria-current="page">Current claim</button>
+      <button class="btn-t" id="navHist">My claims</button>
+    </nav>
+    <div class="text-right text-sm"><div class="font-semibold">Priya Raman</div><div class="text-slate-500">EMP-04182 · Sales</div></div>
+  </div>
+</header>
+
+<main id="main" class="mx-auto max-w-6xl px-4 pb-32 pt-6 lg:pb-10">
+
+<section id="viewNew">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold">Expense claim</h1>
+      <p class="text-sm text-slate-600">Add each expense from your trip, attach the receipts, then submit for reimbursement.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <span id="saveState" class="text-sm text-slate-500" role="status"></span>
+      <button type="button" class="btn-t" id="discardBtn">Discard draft</button>
+    </div>
+  </div>
+
+  <div id="errorSummary" tabindex="-1" role="alert" class="mt-4 hidden rounded-lg border border-red-300 bg-red-50 p-4"></div>
+
+  <form id="form" novalidate class="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="space-y-6">
+      <fieldset class="card p-4 sm:p-5">
+        <legend class="sr-only">Trip details</legend>
+        <h2 class="text-lg font-semibold">Trip details</h2>
+        <div class="mt-3 grid gap-4 sm:grid-cols-2">
+          <div class="sm:col-span-2"><label class="lbl" for="t_purpose">Business purpose</label><input class="fld" id="t_purpose" data-trip="purpose" maxlength="140" placeholder="e.g. Quarterly review with Contoso"></div>
+          <div><label class="lbl" for="t_destination">Destination</label><input class="fld" id="t_destination" data-trip="destination" maxlength="80"></div>
+          <div><label class="lbl" for="t_cost">Cost centre</label><select class="fld" id="t_cost" data-trip="cost"><option value="">Select…</option><option value="CC-210">CC-210 · Sales, APAC</option><option value="CC-340">CC-340 · Customer Success</option><option value="CC-120">CC-120 · Marketing</option></select></div>
+          <div><label class="lbl" for="t_start">Trip start</label><input type="date" class="fld" id="t_start" data-trip="start"></div>
+          <div><label class="lbl" for="t_end">Trip end</label><input type="date" class="fld" id="t_end" data-trip="end"></div>
+          <div><label class="lbl" for="t_project">Project code <span class="font-normal text-slate-500">(optional)</span></label><input class="fld" id="t_project" data-trip="project" maxlength="30"></div>
+          <div><label class="lbl" for="t_advance">Cash advance received (USD)</label><input class="fld text-right" id="t_advance" data-trip="advance" inputmode="decimal" placeholder="0.00"></div>
+        </div>
+      </fieldset>
+
+      <section aria-labelledby="expH">
+        <div class="flex items-center justify-between">
+          <h2 id="expH" class="text-lg font-semibold">Expenses <span id="count" class="font-normal text-slate-500"></span></h2>
+          <button type="button" class="btn-t" id="toggleAll">Collapse all</button>
+        </div>
+        <div id="lines" class="mt-2 space-y-3"></div>
+        <button type="button" class="btn-s mt-3 w-full border-dashed" id="addBtn">+ Add expense</button>
+      </section>
+    </div>
+
+    <aside class="space-y-4 lg:sticky lg:top-4 lg:self-start">
+      <div class="card p-4">
+        <h2 class="font-semibold">Claim summary</h2>
+        <dl id="summary" class="mt-2 space-y-1 text-sm"></dl>
+        <div id="issues" class="mt-3 text-sm"></div>
+        <button type="submit" class="btn-p mt-4 hidden w-full lg:inline-flex">Review and submit</button>
+        <p class="mt-3 text-xs text-slate-500">Approver: Daniel Okafor (line manager), then Finance. Approved claims are paid with the next weekly run to your account ending 4471.</p>
+      </div>
+      <details class="card p-4 text-sm">
+        <summary class="cursor-pointer font-semibold">Expense policy</summary>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-slate-600">
+          <li>Receipt required above USD 25 (not for mileage).</li>
+          <li>Hotel: up to USD 220 per night. Meals: up to USD 75 per expense.</li>
+          <li>Mileage is paid at USD 0.67 per km.</li>
+          <li>Submit within 90 days of the expense date.</li>
+          <li>Company card spend is recorded but not reimbursed.</li>
+        </ul>
+      </details>
+    </aside>
+
+    <div class="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-slate-200 bg-white p-3 lg:hidden">
+      <div><div class="text-xs text-slate-500">To be reimbursed</div><div id="mTotal" class="font-bold tabular-nums"></div></div>
+      <button type="submit" class="btn-p">Review and submit</button>
+    </div>
+  </form>
+</section>
+
+<section id="viewHist" class="hidden">
+  <h1 class="text-2xl font-bold">My claims</h1>
+  <div class="mt-3 flex flex-wrap gap-3">
+    <label class="lbl">Search<input id="hSearch" class="fld" placeholder="Reference or purpose"></label>
+    <label class="lbl">Status<select id="hStatus" class="fld"><option value="">All</option><option>Submitted</option><option>Approved</option><option>Returned</option><option>Paid</option></select></label>
+  </div>
+  <div id="hList" class="card mt-4 divide-y divide-slate-200"></div>
+</section>
+</main>
+
+<div id="toast" class="fixed bottom-20 left-1/2 z-30 hidden w-[92%] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-lg bg-slate-900 p-3 text-sm text-white lg:bottom-6" role="status"></div>
+<dialog id="dlg" class="w-[94%] max-w-2xl rounded-xl p-0 shadow-xl" aria-labelledby="dlgTitle"></dialog>
+
+<script>
+(() => {
+'use strict';
+const KEY = 'nw-expense-draft-v1', HKEY = 'nw-expense-history-v1';
+const CATS = { airfare:'Airfare', hotel:'Hotel', meals:'Meals', transport:'Taxi / local transport', mileage:'Mileage (own car)', entertainment:'Client entertainment', other:'Other' };
+const RATES = { USD:1, EUR:1.08, GBP:1.27, SGD:0.74, JPY:0.0067, VND:0.000039 };
+const ZERO_DEC = ['JPY','VND'];
+const KM_RATE = 0.67, RECEIPT_OVER = 25, MAX_MB = 10;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
+const fmtDate = s => s ? new Date(s + 'T00:00').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) : '—';
+const usd = cents => new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'}).format(cents / 100);
+/* Accepts "1,234.50"; rejects anything ambiguous rather than guessing. */
+const num = v => { const s = String(v ?? '').trim(); return /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(s) ? Number(s.replace(/,/g,'')) : NaN; };
+
+/* ---------- state ---------- */
+const blankLine = () => ({ id:uid(), date:'', category:'', merchant:'', amount:'', currency:'USD', rate:'1', km:'', paid:'personal', note:'', justification:'', files:[], open:true });
+const blankClaim = () => ({ trip:{purpose:'',destination:'',cost:'',start:'',end:'',project:'',advance:''}, lines:[blankLine()] });
+const sampleFile = (name, merchant, total) => ({ id:uid(), name, type:'image/svg+xml', size:2400, sample:{merchant, total} });
+function sampleClaim() {
+  const l = o => Object.assign(blankLine(), {open:false}, o);
+  return {
+    trip:{ purpose:'Quarterly business review with Contoso', destination:'Singapore', cost:'CC-210', start:daysAgo(12), end:daysAgo(9), project:'CTS-QBR', advance:'200.00' },
+    lines:[
+      l({date:daysAgo(12), category:'airfare', merchant:'Skyline Airways', amount:'486.20', note:'Return flight, economy', files:[sampleFile('skyline-eticket.svg','Skyline Airways','USD 486.20')]}),
+      l({date:daysAgo(9), category:'hotel', merchant:'Harbourfront Hotel', amount:'912.00', currency:'SGD', rate:'0.74', note:'3 nights', nights:'3', files:[sampleFile('harbourfront-folio.svg','Harbourfront Hotel','SGD 912.00')]}),
+      l({date:daysAgo(11), category:'meals', merchant:'Lau Pa Sat', amount:'28.50', currency:'SGD', rate:'0.74', note:'Dinner'}),
+      l({date:daysAgo(10), category:'transport', merchant:'CityCab', amount:'46.80', currency:'SGD', rate:'0.74', note:'Hotel to client office', open:true})
+    ]
+  };
+}
+let state, restored = false;
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.trip && Array.isArray(s.lines)) { state = s; restored = true; } } catch {}
+state = state || sampleClaim();
+let history;
+try { history = JSON.parse(localStorage.getItem(HKEY)); } catch {}
+if (!Array.isArray(history)) history = [
+  {ref:'EXP-2026-0931', purpose:'Partner summit, Bangkok', date:daysAgo(41), total:124350, status:'Paid', note:'Paid to account ending 4471.'},
+  {ref:'EXP-2026-0877', purpose:'Client onsite, Da Nang', date:daysAgo(66), total:41280, status:'Paid', note:'Paid to account ending 4471.'},
+  {ref:'EXP-2026-1012', purpose:'Trade show supplies', date:daysAgo(20), total:8600, status:'Returned', note:'Daniel Okafor: please attach the itemised receipt for the booth materials.'},
+  {ref:'EXP-2026-1044', purpose:'Regional sales kickoff, Kuala Lumpur', date:daysAgo(6), total:63975, status:'Approved', note:'Waiting for the next payment run.'}
+];
+let tried = false, submitting = false;
+const touched = new Set();
+
+/* ---------- files (IndexedDB) ---------- */
+const blobs = new Map();
+const dbp = new Promise(res => { try { const r = indexedDB.open('nw-expense', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch { res(null); } });
+async function idb(mode, fn) {
+  const db = await dbp; if (!db) throw new Error('no storage');
+  return new Promise((ok, no) => { const tx = db.transaction('files', mode); const rq = fn(tx.objectStore('files')); tx.oncomplete = () => ok(rq.result); tx.onerror = tx.onabort = () => no(tx.error); });
+}
+async function getBlob(f) {
+  if (f.sample) return new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="440"><rect width="100%" height="100%" fill="#fff" stroke="#cbd5e1"/><g font-family="monospace" fill="#0f172a" font-size="18"><text x="30" y="60">${esc(f.sample.merchant)}</text><text x="30" y="100" font-size="13">SAMPLE RECEIPT</text><line x1="30" x2="330" y1="130" y2="130" stroke="#94a3b8"/><text x="30" y="180">TOTAL  ${esc(f.sample.total)}</text></g></svg>`], {type:f.type});
+  if (blobs.has(f.id)) return blobs.get(f.id);
+  try { return await idb('readonly', s => s.get(f.id)); } catch { return null; }
+}
+/* Files removed by the user are purged on discard/submit, so undo keeps working. */
+const purgeFiles = () => { blobs.clear(); idb('readwrite', s => s.clear()).catch(() => {}); };
+
+/* ---------- persistence ---------- */
+let saveTimer;
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); $('#saveState').textContent = 'Draft saved on this device ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+  catch { $('#saveState').textContent = 'Draft could not be saved. Keep this tab open.'; }
+}
+const save = () => { $('#saveState').textContent = 'Saving…'; clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); };
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+
+/* ---------- calculations & rules ---------- */
+function cents(l) {
+  const v = l.category === 'mileage' ? num(l.km) * KM_RATE : num(l.amount) * (l.currency === 'USD' ? 1 : num(l.rate));
+  return Number.isFinite(v) ? Math.round(v * 100) : 0;
+}
+function totals() {
+  let all = 0, card = 0;
+  state.lines.forEach(l => { const c = cents(l); all += c; if (l.paid === 'company') card += c; });
+  const advance = Math.round((num(state.trip.advance) || 0) * 100);
+  return { all, card, advance, due: all - card - advance };
+}
+function lineCheck(l) {
+  const e = {}, w = [], t = state.trip, today = daysAgo(0), mile = l.category === 'mileage';
+  if (!l.date) e.date = 'Enter the expense date.';
+  else if (l.date > today) e.date = 'The date cannot be in the future.';
+  else if (l.date < daysAgo(90)) e.date = 'Older than 90 days. Contact Finance to claim this.';
+  if (!l.category) e.category = 'Choose a category.';
+  if (!l.merchant.trim()) e.merchant = mile ? 'Enter the route, e.g. Office to airport.' : 'Enter who you paid.';
+  if (mile) { if (!(num(l.km) > 0)) e.km = 'Enter the distance in km.'; }
+  else {
+    const a = num(l.amount);
+    if (!(a > 0)) e.amount = 'Enter an amount above 0, e.g. 1,250.50.';
+    else if (ZERO_DEC.includes(l.currency) && !Number.isInteger(a)) e.amount = `${l.currency} has no decimals.`;
+    else if (!ZERO_DEC.includes(l.currency) && /\.\d{3,}/.test(l.amount)) e.amount = 'Use at most 2 decimals.';
+    if (l.currency !== 'USD' && !(num(l.rate) > 0)) e.rate = 'Enter the exchange rate.';
+  }
+  const c = cents(l);
+  if (l.category === 'hotel' && !(Number.isInteger(num(l.nights)) && num(l.nights) > 0)) e.nights = 'Enter the number of nights.';
+  if (!mile && c > RECEIPT_OVER * 100 && !l.files.length) e.files = `Attach a receipt. Required above ${usd(RECEIPT_OVER*100)}.`;
+  let over = '';
+  if (l.category === 'hotel' && num(l.nights) > 0 && c / num(l.nights) > 22000) over = 'Above the hotel limit of USD 220 per night.';
+  if (l.category === 'meals' && c > 7500) over = 'Above the meal limit of USD 75.';
+  if (over) { w.push(over); if (!l.justification.trim()) e.justification = 'Explain why this is above the policy limit.'; }
+  if (l.category === 'entertainment' && !l.justification.trim()) e.justification = 'List who attended and their company.';
+  if (l.date && ((t.start && l.date < t.start) || (t.end && l.date > t.end))) w.push('Date is outside the trip dates. Fine for advance bookings; your approver will see this.');
+  if (l.date && c > 0 && state.lines.some(o => o !== l && o.date === l.date && cents(o) === c && o.merchant.trim().toLowerCase() === l.merchant.trim().toLowerCase())) w.push('Possible duplicate: another expense has the same date, payee and amount.');
+  return { e, w, over };
+}
+function tripCheck() {
+  const t = state.trip, e = {};
+  if (!t.purpose.trim()) e.purpose = 'Enter the business purpose.';
+  if (!t.destination.trim()) e.destination = 'Enter the destination.';
+  if (!t.cost) e.cost = 'Choose a cost centre.';
+  if (!t.start) e.start = 'Enter the start date.';
+  if (!t.end) e.end = 'Enter the end date.';
+  else if (t.start && t.end < t.start) e.end = 'End date is before the start date.';
+  if (t.advance.trim() && !(num(t.advance) >= 0)) e.advance = 'Enter a number, e.g. 200.00.';
+  return e;
+}
+
+/* ---------- rendering ---------- */
+const field = (l, key, label, control, cls = '') => `<div class="${cls}" data-wrap="${key}"><label class="lbl" for="${l.id}_${key}">${label}</label>${control}<p class="err hidden" id="${l.id}_${key}_e"></p></div>`;
+const input = (l, key, attrs = '') => `<input class="fld" id="${l.id}_${key}" data-k="${key}" value="${esc(l[key])}" ${attrs}>`;
+const options = (obj, sel) => Object.entries(obj).map(([v, t]) => `<option value="${v}" ${v === sel ? 'selected' : ''}>${t}</option>`).join('');
+function lineHTML(l) {
+  const mile = l.category === 'mileage', fx = !mile && l.currency !== 'USD';
+  return `<article class="card" data-id="${l.id}">
+    <div class="flex items-center gap-2 p-3">
+      <button type="button" data-act="toggle" aria-expanded="${l.open}" class="flex min-h-[40px] min-w-0 flex-1 items-center gap-3 rounded text-left focus-visible:ring-2 focus-visible:ring-indigo-600">
+        <span aria-hidden="true" class="text-slate-500">${l.open ? '▾' : '▸'}</span>
+        <span class="min-w-0 flex-1"><span class="block truncate font-semibold" data-out="title"></span><span class="block truncate text-sm text-slate-500" data-out="sub"></span></span>
+        <span class="text-right"><span class="block font-semibold tabular-nums" data-out="amt"></span><span class="block text-xs" data-out="badge"></span></span>
+      </button>
+    </div>
+    <div class="${l.open ? '' : 'hidden'} border-t border-slate-200 p-4">
+      <div class="grid gap-4 sm:grid-cols-6">
+        ${field(l,'date','Date',input(l,'date',`type="date" max="${daysAgo(0)}"`),'sm:col-span-2')}
+        ${field(l,'category','Category',`<select class="fld" id="${l.id}_category" data-k="category"><option value="">Select…</option>${options(CATS,l.category)}</select>`,'sm:col-span-2')}
+        ${field(l,'paid','Paid with',`<select class="fld" id="${l.id}_paid" data-k="paid">${options({personal:'My own money',company:'Company card'},l.paid)}</select>`,'sm:col-span-2')}
+        ${field(l,'merchant',mile?'Route':'Paid to',input(l,'merchant','maxlength="80"'),'sm:col-span-6')}
+        ${mile ? field(l,'km','Distance (km)',input(l,'km','inputmode="decimal"'),'sm:col-span-2') : `
+        ${field(l,'amount','Amount',input(l,'amount','inputmode="decimal" placeholder="0.00"'),'sm:col-span-2')}
+        ${field(l,'currency','Currency',`<select class="fld" id="${l.id}_currency" data-k="currency">${options(Object.fromEntries(Object.keys(RATES).map(c=>[c,c])),l.currency)}</select>`,'sm:col-span-2')}
+        ${fx ? field(l,'rate',`Rate: 1 ${l.currency} in USD`,input(l,'rate','inputmode="decimal"'),'sm:col-span-2') : ''}`}
+        ${l.category === 'hotel' ? field(l,'nights','Nights',`<input class="fld" id="${l.id}_nights" data-k="nights" inputmode="numeric" value="${esc(l.nights)}">`,'sm:col-span-2') : ''}
+        ${field(l,'note','Description <span class="font-normal text-slate-500">(optional)</span>',input(l,'note','maxlength="200"'),'sm:col-span-6')}
+        ${field(l,'justification','<span data-out="jlabel"></span>',`<textarea class="fld" rows="2" id="${l.id}_justification" data-k="justification" maxlength="500">${esc(l.justification)}</textarea>`,'sm:col-span-6')}
+      </div>
+      <div data-out="warn" class="mt-3 space-y-1"></div>
+      <div class="mt-4" data-wrap="files">
+        <span class="lbl">Receipts</span>
+        <ul class="mt-1 space-y-1">${l.files.map(f => `<li class="flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-2 text-sm"><span class="min-w-0 flex-1 truncate">${esc(f.name)} <span class="text-slate-500">${Math.max(1,Math.round(f.size/1024))} KB</span></span><button type="button" class="btn-t" data-act="view" data-f="${f.id}" aria-label="View ${esc(f.name)}">View</button><button type="button" class="btn-t" data-act="unfile" data-f="${f.id}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`).join('')}</ul>
+        <label data-drop class="mt-2 flex cursor-pointer flex-col items-center rounded-md border-2 border-dashed border-slate-300 p-3 text-center text-sm focus-within:ring-2 focus-within:ring-indigo-600 hover:border-indigo-500">
+          <span class="font-semibold text-indigo-700">Add receipt or take a photo</span><span class="text-slate-500">or drop files here · JPG, PNG, PDF · up to ${MAX_MB} MB each</span>
+          <input type="file" class="sr-only" id="${l.id}_files" data-files multiple accept="image/jpeg,image/png,application/pdf">
+        </label>
+        <p class="err hidden" id="${l.id}_files_e"></p>
+        <p class="err hidden" data-out="upload" role="alert"></p>
+      </div>
+      <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn-t" data-act="dup">Duplicate</button><button type="button" class="btn-t !text-red-700" data-act="del">Remove expense</button></div>
+    </div>
+  </article>`;
+}
+function setError(wrap, key, msg, id) {
+  if (!wrap) return;
+  const p = document.getElementById(id), c = document.getElementById(id.slice(0, -2));
+  p.textContent = msg || ''; p.classList.toggle('hidden', !msg);
+  if (c) { c.setAttribute('aria-invalid', !!msg); msg ? c.setAttribute('aria-describedby', id) : c.removeAttribute('aria-describedby'); }
+}
+function refresh() {
+  let errCount = 0, warnCount = 0;
+  state.lines.forEach((l, i) => {
+    const el = $(`[data-id="${l.id}"]`); if (!el) return;
+    const { e, w, over } = lineCheck(l), n = Object.keys(e).length, out = k => $(`[data-out="${k}"]`, el);
+    errCount += n; warnCount += w.length;
+    out('title').textContent = `${i+1}. ${l.merchant || 'New expense'}`;
+    out('sub').textContent = [l.date && fmtDate(l.date), CATS[l.category], l.paid === 'company' && 'Company card', l.files.length && `${l.files.length} receipt${l.files.length > 1 ? 's' : ''}`].filter(Boolean).join(' · ') || 'Not filled in yet';
+    out('amt').textContent = usd(cents(l));
+    const badge = out('badge'), show = tried && n;
+    badge.textContent = show ? `${n} to fix` : e.files && cents(l) ? 'Receipt needed' : w.length ? 'Check' : n ? 'Incomplete' : 'Ready';
+    badge.className = 'block text-xs font-medium ' + (show ? 'text-red-700' : n || w.length ? 'text-amber-700' : 'text-emerald-700');
+    out('warn').innerHTML = w.map(m => `<p class="rounded bg-amber-50 p-2 text-sm text-amber-900">${esc(m)}</p>`).join('') + (l.category === 'mileage' && num(l.km) > 0 ? `<p class="text-sm text-slate-600">${esc(l.km)} km × ${usd(KM_RATE*100)} = ${usd(cents(l))}</p>` : '');
+    const needJ = over || l.category === 'entertainment';
+    $('[data-wrap="justification"]', el).classList.toggle('hidden', !needJ);
+    out('jlabel').textContent = l.category === 'entertainment' ? 'Attendees and business reason' : 'Reason for exceeding the limit';
+    $$('[data-wrap]', el).forEach(wr => { const k = wr.dataset.wrap; setError(wr, k, (tried || touched.has(`${l.id}_${k}`)) ? e[k] : '', `${l.id}_${k}_e`); });
+  });
+  const te = tripCheck(); errCount += Object.keys(te).length;
+  Object.keys(state.trip).forEach(k => {
+    const c = $('#t_' + k), id = `t_${k}_e`;
+    if (!document.getElementById(id)) c.insertAdjacentHTML('afterend', `<p class="err hidden" id="${id}"></p>`);
+    setError(c.parentElement, k, (tried || touched.has('t_' + k)) ? te[k] : '', id);
+  });
+  const t = totals();
+  const row = (a, b, cls = '') => `<div class="flex justify-between gap-2 ${cls}"><dt>${a}</dt><dd class="tabular-nums">${b}</dd></div>`;
+  $('#summary').innerHTML = row('Total expenses', usd(t.all)) + row('Paid by company card', '−' + usd(t.card)) + row('Cash advance', '−' + usd(t.advance)) +
+    row(t.due < 0 ? 'You return to company' : 'To be reimbursed', usd(Math.abs(t.due)), 'border-t border-slate-200 pt-2 text-base font-bold');
+  $('#mTotal').textContent = (t.due < 0 ? 'You owe ' : '') + usd(Math.abs(t.due));
+  $('#count').textContent = `(${state.lines.length})`;
+  $('#issues').innerHTML = (errCount ? `<p class="text-slate-700">${errCount} item${errCount > 1 ? 's' : ''} to complete before submitting.</p>` : state.lines.length ? '<p class="text-emerald-700">Ready to submit.</p>' : '') + (warnCount ? `<p class="text-amber-700">${warnCount} note${warnCount > 1 ? 's' : ''} your approver will see.</p>` : '');
+  $('#toggleAll').textContent = state.lines.some(l => l.open) ? 'Collapse all' : 'Expand all';
+  if (tried) summaryErrors(false);
+}
+function renderLines(focusId) {
+  $('#lines').innerHTML = state.lines.length ? state.lines.map(lineHTML).join('') : '<p class="card p-6 text-center text-sm text-slate-600">No expenses yet. Add your first one below.</p>';
+  refresh();
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+function fillTrip() { $$('[data-trip]').forEach(c => c.value = state.trip[c.dataset.trip] || ''); }
+function allErrors() {
+  const list = [];
+  Object.entries(tripCheck()).forEach(([k, m]) => list.push({target:'t_' + k, text:`Trip details: ${m}`}));
+  if (!state.lines.length) list.push({target:'addBtn', text:'Add at least one expense.'});
+  state.lines.forEach((l, i) => Object.entries(lineCheck(l).e).forEach(([k, m]) => list.push({target:`${l.id}_${k}`, line:l.id, text:`Expense ${i+1}: ${m}`})));
+  if (!list.length && totals().all <= 0) list.push({target:'addBtn', text:'The claim total must be above zero.'});
+  return list;
+}
+function summaryErrors(focus) {
+  const list = allErrors(), box = $('#errorSummary');
+  box.classList.toggle('hidden', !list.length);
+  const html = list.length ? `<h2 class="font-semibold text-red-800">Fix ${list.length} item${list.length > 1 ? 's' : ''} before submitting</h2><ul class="mt-1 text-sm">${list.map(x => `<li><button type="button" class="min-h-[28px] text-left text-red-800 underline" data-go="${x.target}" data-line="${x.line || ''}">${esc(x.text)}</button></li>`).join('')}</ul>` : '';
+  if (box.innerHTML !== html) box.innerHTML = html;
+  if (focus && list.length) { box.focus(); box.scrollIntoView({block:'start'}); }
+  return list;
+}
+
+/* ---------- toast & dialog ---------- */
+let toastTimer;
+function toast(msg, undo) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button" class="btn !min-h-[32px] text-indigo-200 underline">Undo</button>' : ''}`;
+  t.classList.remove('hidden'); t.classList.add('flex');
+  const hide = () => { t.classList.add('hidden'); t.classList.remove('flex'); };
+  if (undo) $('button', t).onclick = () => { hide(); undo(); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(hide, undo ? 10000 : 4000);
+}
+const dlg = $('#dlg');
+let objUrl;
+function openDialog(title, body, actions) {
+  dlg.innerHTML = `<div class="p-5"><h2 id="dlgTitle" class="text-lg font-bold">${esc(title)}</h2><div class="mt-3 max-h-[60vh] overflow-auto">${body}</div><div class="mt-5 flex flex-wrap justify-end gap-2">${actions}</div></div>`;
+  if (!dlg.open) dlg.showModal();
+}
+dlg.addEventListener('close', () => { if (objUrl) URL.revokeObjectURL(objUrl); objUrl = null; });
+dlg.addEventListener('cancel', e => { if (submitting) e.preventDefault(); });
+dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); });
+
+/* ---------- receipts ---------- */
+async function addFiles(line, files) {
+  const problems = [], key = `${line.id}_files`;
+  for (const f of files) {
+    if (!['image/jpeg','image/png','application/pdf'].includes(f.type)) problems.push(`${f.name}: use JPG, PNG or PDF.`);
+    else if (f.size > MAX_MB * 1048576) problems.push(`${f.name}: larger than ${MAX_MB} MB.`);
+    else if (!f.size) problems.push(`${f.name}: the file is empty.`);
+    else if (line.files.some(x => x.name === f.name && x.size === f.size)) problems.push(`${f.name}: already attached.`);
+    else {
+      const meta = {id:uid(), name:f.name, type:f.type, size:f.size};
+      blobs.set(meta.id, f); line.files.push(meta);
+      try { await idb('readwrite', s => s.put(f, meta.id)); }
+      catch { problems.push(`${f.name}: attached, but it cannot be kept if you close this page.`); }
+    }
+  }
+  save(); renderLines(key);
+  const p = $(`[data-id="${line.id}"] [data-out="upload"]`);
+  if (p && problems.length) { p.textContent = problems.join(' '); p.classList.remove('hidden'); }
+}
+async function viewFile(f) {
+  const blob = await getBlob(f);
+  if (!blob) return toast('This file is no longer on this device. Remove it and attach it again.');
+  objUrl = URL.createObjectURL(blob);
+  openDialog(f.name, f.type === 'application/pdf' ? `<iframe title="Receipt" class="h-[55vh] w-full" src="${objUrl}"></iframe><a class="text-indigo-700 underline" href="${objUrl}" download="${esc(f.name)}">Download PDF</a>` : `<img alt="Receipt ${esc(f.name)}" class="mx-auto max-w-full" src="${objUrl}">`, '<button type="button" class="btn-s" data-close>Close</button>');
+}
+
+/* ---------- events ---------- */
+const lineOf = el => state.lines.find(l => l.id === el.closest('[data-id]')?.dataset.id);
+$('#form').addEventListener('input', e => {
+  const c = e.target;
+  if (c.dataset.trip) state.trip[c.dataset.trip] = c.value;
+  else if (c.dataset.k) lineOf(c)[c.dataset.k] = c.value;
+  else return;
+  save(); refresh();
+});
+$('#form').addEventListener('change', e => {
+  const c = e.target;
+  if (c.matches('[data-files]')) return addFiles(lineOf(c), [...c.files]);
+  const k = c.dataset.k;
+  if (!k) return;
+  const l = lineOf(c); l[k] = c.value;
+  if (k === 'currency') l.rate = String(RATES[l.currency]);
+  if (k === 'currency' || k === 'category') { save(); renderLines(c.id); }
+});
+$('#form').addEventListener('focusout', e => {
+  const c = e.target;
+  if (!(c.dataset.k || c.dataset.trip)) return;
+  touched.add(c.id); refresh();
+});
+['dragover','drop'].forEach(type => document.addEventListener(type, e => {
+  if (!e.dataTransfer?.types.includes('Files')) return;
+  e.preventDefault();
+  const zone = e.target.closest?.('[data-drop]');
+  if (type === 'drop' && zone) addFiles(lineOf(zone), [...e.dataTransfer.files]);
+}));
+$('#lines').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const l = lineOf(b), i = state.lines.indexOf(l), act = b.dataset.act;
+  if (act === 'toggle') { l.open = !l.open; renderLines(); $(`[data-id="${l.id}"] [data-act="toggle"]`).focus(); save(); }
+  if (act === 'view') viewFile(l.files.find(f => f.id === b.dataset.f));
+  if (act === 'unfile') {
+    const at = l.files.findIndex(f => f.id === b.dataset.f), [f] = l.files.splice(at, 1);
+    save(); renderLines(`${l.id}_files`);
+    toast(`Removed ${f.name}.`, () => { l.files.splice(at, 0, f); save(); renderLines(); });
+  }
+  if (act === 'dup') {
+    const copy = {...l, id:uid(), date:'', files:[], open:true};
+    state.lines.splice(i + 1, 0, copy); save(); renderLines(`${copy.id}_date`);
+    toast('Copied without date and receipts.');
+  }
+  if (act === 'del') {
+    state.lines.splice(i, 1); save(); renderLines('addBtn');
+    toast(`Expense ${i+1} removed.`, () => { state.lines.splice(i, 0, l); save(); renderLines(); });
+  }
+});
+$('#addBtn').onclick = () => {
+  state.lines.forEach(l => l.open = false);
+  const l = blankLine(); state.lines.push(l); save(); renderLines(`${l.id}_date`);
+};
+$('#toggleAll').onclick = () => { const open = !state.lines.some(l => l.open); state.lines.forEach(l => l.open = open); renderLines(); save(); };
+$('#errorSummary').addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  const l = state.lines.find(x => x.id === b.dataset.line), id = b.dataset.go;
+  if (l && !l.open) { l.open = true; renderLines(); }
+  const c = document.getElementById(id); c?.focus(); c?.scrollIntoView({block:'center'});
+});
+function reset() {
+  state = blankClaim(); tried = false; touched.clear(); purgeFiles(); fillTrip();
+  $('#errorSummary').classList.add('hidden'); renderLines(); saveNow();
+}
+$('#discardBtn').onclick = () => {
+  openDialog('Discard this draft?', '<p class="text-sm">All trip details, expenses and attached receipts in this draft will be deleted. This cannot be undone.</p>', '<button type="button" class="btn-s" data-close>Keep draft</button><button type="button" class="btn bg-red-700 text-white" id="yesDiscard">Discard draft</button>');
+  $('#yesDiscard').onclick = () => { dlg.close(); reset(); toast('Draft discarded.'); };
+};
+
+/* ---------- submit ---------- */
+$('#form').addEventListener('submit', e => {
+  e.preventDefault(); tried = true; refresh();
+  if (summaryErrors(true).length) return;
+  const t = totals(), notes = state.lines.reduce((n, l) => n + lineCheck(l).w.length, 0);
+  openDialog('Review your claim', `
+    <p class="text-sm"><strong>${esc(state.trip.purpose)}</strong><br>${esc(state.trip.destination)} · ${fmtDate(state.trip.start)} to ${fmtDate(state.trip.end)} · ${esc(state.trip.cost)}</p>
+    <ul class="mt-3 divide-y divide-slate-200 text-sm">${state.lines.map(l => `<li class="flex justify-between gap-3 py-2"><span>${fmtDate(l.date)} · ${esc(l.merchant)}<span class="block text-slate-500">${CATS[l.category]}${l.paid === 'company' ? ' · Company card' : ''} · ${l.files.length} receipt(s)${l.category !== 'mileage' && l.currency !== 'USD' ? ` · ${l.currency} ${esc(l.amount)} at ${esc(l.rate)}` : ''}</span></span><span class="tabular-nums">${usd(cents(l))}</span></li>`).join('')}</ul>
+    <p class="mt-2 flex justify-between border-t border-slate-300 pt-2 font-bold"><span>${t.due < 0 ? 'You return to company' : 'To be reimbursed'}</span><span>${usd(Math.abs(t.due))}</span></p>
+    ${notes ? `<p class="mt-2 rounded bg-amber-50 p-2 text-sm text-amber-900">${notes} policy note(s) will be shown to your approver.</p>` : ''}
+    <label class="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" id="declare" class="mt-1 h-4 w-4"><span>I confirm these expenses were incurred for company business, have not been claimed before, and the receipts are genuine.</span></label>
+    <p class="err hidden" id="sendErr" role="alert"></p>`,
+    '<button type="button" class="btn-s" data-close id="backBtn">Back to editing</button><button type="button" class="btn-p" id="sendBtn" disabled>Submit claim</button>');
+  $('#declare').onchange = ev => $('#sendBtn').disabled = !ev.target.checked;
+  $('#sendBtn').onclick = send;
+});
+async function send() {
+  if (submitting) return;
+  const btn = $('#sendBtn'), back = $('#backBtn'), err = $('#sendErr');
+  submitting = true; btn.disabled = back.disabled = true; btn.textContent = 'Submitting…'; err.classList.add('hidden');
+  try {
+    for (const f of state.lines.flatMap(l => l.files)) if (!(await getBlob(f))) throw new Error(`The receipt "${f.name}" is missing on this device. Go back, remove it and attach it again.`);
+    await new Promise(r => setTimeout(r, 1200)); /* mock API call */
+    if (!navigator.onLine) throw new Error('You appear to be offline. Your draft is safe. Try again when connected.');
+    const ref = `EXP-${new Date().getFullYear()}-${String(1100 + history.length).padStart(4,'0')}`, t = totals();
+    history.unshift({ref, purpose:state.trip.purpose, date:daysAgo(0), total:t.due, status:'Submitted', note:'Waiting for Daniel Okafor to approve.'});
+    try { localStorage.setItem(HKEY, JSON.stringify(history)); } catch {}
+    submitting = false; reset();
+    openDialog('Claim submitted', `<p class="text-sm">Reference <strong>${ref}</strong> for <strong>${usd(t.due)}</strong> was sent to Daniel Okafor. Keep your original paper receipts until the claim is paid.</p>`, '<button type="button" class="btn-s" data-close>Start a new claim</button><button type="button" class="btn-p" id="goHist">View my claims</button>');
+    $('#goHist').onclick = () => { dlg.close(); show('hist'); };
+  } catch (ex) {
+    submitting = false; btn.disabled = back.disabled = false; btn.textContent = 'Try again';
+    err.textContent = ex.message; err.classList.remove('hidden');
+  }
+}
+
+/* ---------- history ---------- */
+function renderHistory() {
+  const q = $('#hSearch').value.trim().toLowerCase(), s = $('#hStatus').value;
+  const colour = {Submitted:'bg-blue-100 text-blue-900', Approved:'bg-emerald-100 text-emerald-900', Returned:'bg-amber-100 text-amber-900', Paid:'bg-slate-200 text-slate-800'};
+  const rows = history.filter(h => (!s || h.status === s) && (h.ref + ' ' + h.purpose).toLowerCase().includes(q)).sort((a, b) => b.date.localeCompare(a.date));
+  $('#hList').innerHTML = rows.length ? rows.map(h => `<div class="flex flex-wrap items-center justify-between gap-2 p-4"><div class="min-w-0"><div class="font-semibold">${esc(h.purpose)}</div><div class="text-sm text-slate-500">${esc(h.ref)} · ${fmtDate(h.date)}</div><div class="text-sm text-slate-600">${esc(h.note)}</div></div><div class="text-right"><div class="font-semibold tabular-nums">${usd(h.total)}</div><span class="rounded-full px-2 py-0.5 text-xs font-medium ${colour[h.status]}">${h.status}</span></div></div>`).join('') : '<p class="p-6 text-center text-sm text-slate-600">No claims match. Clear the search or status filter.</p>';
+}
+function show(v) {
+  const hist = v === 'hist';
+  $('#viewNew').classList.toggle('hidden', hist); $('#viewHist').classList.toggle('hidden', !hist);
+  $('#navHist').toggleAttribute('aria-current', hist); $('#navNew').toggleAttribute('aria-current', !hist);
+  if (hist) renderHistory();
+  scrollTo(0, 0);
+}
+$('#navNew').onclick = () => show('new');
+$('#navHist').onclick = () => show('hist');
+$('#hSearch').oninput = $('#hStatus').onchange = renderHistory;
+
+fillTrip(); renderLines();
+if (restored) $('#saveState').textContent = 'Draft restored';
+else $('#saveState').textContent = 'Sample draft loaded';
+})();
+</script>
+</body>
+</html>

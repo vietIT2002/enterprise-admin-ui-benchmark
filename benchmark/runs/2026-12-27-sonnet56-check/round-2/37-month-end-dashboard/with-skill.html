@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Month-end close</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden]{display:none!important}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  :focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+  dialog::backdrop{background:rgb(15 23 42/.4)}
+  tr,a,button,input,select{scroll-margin:56px}
+</style>
+</head>
+<body class="bg-slate-50 text-sm text-[#0f172a]">
+<a href="#main" id="skip" class="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-white focus:p-2">Skip to content</a>
+<div class="md:flex min-h-screen">
+  <aside class="shrink-0 border-b md:w-56 md:border-b-0 md:border-r border-slate-200 bg-white">
+    <p class="px-4 py-3 font-semibold">Northwind ERP</p>
+    <nav aria-label="Finance" id="nav" class="flex flex-wrap gap-1 px-2 pb-2 md:block md:space-y-1"></nav>
+  </aside>
+  <main id="main" tabindex="-1" class="min-w-0 flex-1 p-4 md:p-6"></main>
+</div>
+<dialog id="dlg" aria-labelledby="dlgTitle" class="w-[min(44rem,calc(100vw-2rem))] rounded-lg border border-slate-200 p-0 shadow-xl"></dialog>
+<div id="toast" role="status" class="fixed bottom-4 right-4 z-30"></div>
+<p id="live" role="status" class="sr-only"></p>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = v => new Intl.NumberFormat('en-GB', {style:'currency', currency:'EUR'}).format(v);
+const fdate = d => new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}).format(new Date(d + 'T00:00Z'));
+const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
+const signed = n => new Intl.NumberFormat('en-GB', {signDisplay:'exceptZero'}).format(n);
+
+const ME = 'Elena Marsh';
+const PERIODS = {
+  '2026-11': {name:'November 2026', days:['2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-07'], wd:3, updated:'3 Dec 2026, 11:40'},
+  '2026-10': {name:'October 2026', days:['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06'], wd:5, updated:'6 Nov 2026, 17:12'}
+};
+
+/* id, task, area, owner, due working day, state, done working day, October done working day, waits for, note, blocked at day 3 in October */
+const TASKS = [
+ ['CL-01','Lock sales invoicing for the period','Receivables','Priya Nair',1,'done',1,1],
+ ['CL-02','Lock purchase invoice entry','Payables','Tom Becker',1,'done',1,1],
+ ['CL-03','Import bank statements','Cash','Sofia Rossi',1,'done',1,1],
+ ['CL-04','Post petty cash expenses','Cash','Sofia Rossi',1,'done',1,1],
+ ['CL-05','Run depreciation','Fixed assets','Jonas Weber',1,'done',1,1],
+ ['CL-06','Capitalise completed assets','Fixed assets','Jonas Weber',1,'done',1,2],
+ ['CL-07','Close goods received not invoiced','Payables','Tom Becker',1,'done',2,1],
+ ['CL-08','Post payroll journal','Payroll','Amara Okafor',1,'done',1,1],
+ ['CL-09','Confirm stock count adjustments','Inventory','Lukas Novak',1,'progress',null,2,[],'Count variance at the Rotterdam warehouse is being recounted'],
+ ['CL-10','Reconcile bank accounts','Cash','Sofia Rossi',2,'done',2,2,['CL-03']],
+ ['CL-11','Match customer receipts','Receivables','Priya Nair',2,'done',2,2,['CL-01']],
+ ['CL-12','Review unapplied cash','Receivables','Priya Nair',2,'done',3,2,['CL-11']],
+ ['CL-13','Reconcile supplier statements','Payables','Tom Becker',2,'blocked',null,2,['CL-02'],'Statement from Brandt Logistics not received; requested 1 Dec'],
+ ['CL-14','Accrue unbilled services','Payables','Mei Tanaka',2,'done',2,2,['CL-07']],
+ ['CL-15','Post prepayment releases','General ledger','Mei Tanaka',2,'done',2,1],
+ ['CL-16','Value closing inventory','Inventory','Lukas Novak',2,'blocked',null,2,['CL-09'],'Waiting for the Rotterdam recount before valuation can run'],
+ ['CL-17','Reconcile payroll control account','Payroll','Amara Okafor',2,'done',2,2,['CL-08']],
+ ['CL-18','Reconcile fixed asset register','Fixed assets','Jonas Weber',2,'done',2,3,['CL-05','CL-06']],
+ ['CL-19','Confirm intercompany balances','Intercompany','Daniel Costa',2,'blocked',null,3,[],'Northwind Iberia has not confirmed its balance',true],
+ ['CL-20','Post bank fees and interest','Cash','Sofia Rossi',2,'done',2,2,['CL-10']],
+ ['CL-21','Revalue foreign currency balances','General ledger','Mei Tanaka',3,'done',3,3,['CL-10']],
+ ['CL-22','Book bad debt provision','Receivables','Priya Nair',3,'progress',null,3,['CL-12']],
+ ['CL-23','Review aged payables','Payables','Tom Becker',3,'todo',null,3,['CL-13']],
+ ['CL-24','Post cost of goods sold adjustments','Inventory','Lukas Novak',3,'todo',null,3,['CL-16']],
+ ['CL-25','Post intercompany recharges','Intercompany','Daniel Costa',3,'todo',null,3,['CL-19']],
+ ['CL-26','Accrue holiday pay','Payroll','Amara Okafor',3,'done',3,3],
+ ['CL-27','Calculate VAT position','Tax','Hannah Berg',3,'progress',null,3,['CL-01','CL-02']],
+ ['CL-28','Post recurring allocations','General ledger','Mei Tanaka',3,'done',3,3],
+ ['CL-29','Review suspense accounts','General ledger','Mei Tanaka',3,'progress',null,3],
+ ['CL-30','Reconcile receivables to ledger','Receivables','Priya Nair',3,'todo',null,3,['CL-22']],
+ ['CL-31','Reconcile payables to ledger','Payables','Tom Becker',3,'todo',null,4,['CL-13']],
+ ['CL-32','Reconcile inventory to ledger','Inventory','Lukas Novak',4,'todo',null,4,['CL-24']],
+ ['CL-33','Eliminate intercompany balances','Intercompany','Daniel Costa',4,'todo',null,4,['CL-25']],
+ ['CL-34','Calculate corporate tax provision','Tax','Hannah Berg',4,'todo',null,4,['CL-30','CL-31']],
+ ['CL-35','Reconcile VAT control account','Tax','Hannah Berg',4,'todo',null,4,['CL-27']],
+ ['CL-36','Run trial balance review','General ledger','Elena Marsh',4,'todo',null,4,['CL-32','CL-33']],
+ ['CL-37','Post late adjustments','General ledger','Mei Tanaka',4,'todo',null,4,['CL-36']],
+ ['CL-38','Prepare variance commentary','Reporting','Oliver Grant',5,'todo',null,5,['CL-36']],
+ ['CL-39','Prepare cash flow statement','Reporting','Oliver Grant',5,'todo',null,5,['CL-37']],
+ ['CL-40','Sign off management accounts','Reporting','Elena Marsh',5,'todo',null,5,['CL-38','CL-39']]
+].map(([id,title,area,owner,due,state,done,oct,deps=[],note='',octBlocked=false]) => ({id,title,area,owner,due,state,done,oct,deps,note,octBlocked}));
+
+/* journal id, description, preparer, submitted, lines [account, debit, credit], task */
+const J = (id,title,by,at,amount,dr,cr,task,status='pending') => ({id,title,by,at,amount,lines:[[dr,amount,0],[cr,0,amount]],task,status,log:[[at,by,'Submitted for approval']]});
+const JOURNALS = {
+ '2026-11':[
+  J('JE-11842','Accrual: external audit fee','Mei Tanaka','2026-12-01',18500,'6420 Audit fees','2310 Accruals','CL-14'),
+  J('JE-11857','Bad debt provision, Vellmar Retail','Priya Nair','2026-12-02',42780.5,'6810 Bad debt expense','1209 Provision for doubtful debts','CL-22'),
+  J('JE-11861','Foreign currency revaluation','Mei Tanaka','2026-12-03',7342.18,'7900 Exchange losses','1105 USD bank account','CL-21'),
+  J('JE-11863','Holiday pay accrual','Amara Okafor','2026-12-03',61204,'6010 Salaries','2320 Accrued payroll','CL-26'),
+  J('JE-11866','Reclassify marketing prepayment','Mei Tanaka','2026-12-03',12000,'1400 Prepayments','6300 Marketing','CL-29'),
+  J('JE-11829','Depreciation, November','Jonas Weber','2026-12-01',84116.67,'6700 Depreciation','1590 Accumulated depreciation','CL-05','approved'),
+  J('JE-11833','Payroll, November','Amara Okafor','2026-12-01',612480.25,'6010 Salaries','2200 Payroll liabilities','CL-08','approved')
+ ],
+ '2026-10':[
+  J('JE-11204','Depreciation, October','Jonas Weber','2026-11-02',82950.4,'6700 Depreciation','1590 Accumulated depreciation','CL-05','approved'),
+  J('JE-11211','Payroll, October','Amara Okafor','2026-11-02',604112.9,'6010 Salaries','2200 Payroll liabilities','CL-08','approved')
+ ]
+};
+/* snapshot of October at working day 3, used for comparisons */
+const OCT_DAY3 = {approvals:3, difference:9840.12};
+
+/* account, name, ledger balance, supporting balance, preparer, due day, state, note */
+const R = (acct,title,ledger,support,owner,due,state,note='') => ({id:acct,title,ledger,support,diff:Math.round((ledger-support)*100)/100,owner,due,state,note});
+const RECS = [
+ R('1100','Operating bank account',1284302.55,1284302.55,'Sofia Rossi',2,'reconciled'),
+ R('1105','USD bank account',218940.10,218940.10,'Sofia Rossi',2,'reconciled'),
+ R('1200','Trade receivables',2410877.34,2398112.34,'Priya Nair',3,'difference','Receipt of 12,765.00 not yet applied to an invoice'),
+ R('1300','Inventory',1876540.00,1851220.00,'Lukas Novak',4,'difference','Rotterdam count variance'),
+ R('1500','Fixed assets at cost',5120400.00,5120400.00,'Jonas Weber',2,'reconciled'),
+ R('2100','Trade payables',-1643218.09,-1661903.49,'Tom Becker',3,'difference','Brandt Logistics statement missing'),
+ R('2200','Payroll liabilities',-188430.75,-188430.75,'Amara Okafor',2,'reconciled'),
+ R('2150','Intercompany, Northwind Iberia',-342000.00,-318500.00,'Daniel Costa',2,'difference','Counterparty confirmation outstanding'),
+ R('2400','VAT control',-276114.62,-276114.62,'Hannah Berg',4,'open'),
+ R('2310','Accruals',-412900.00,-412900.00,'Mei Tanaka',4,'open')
+];
+
+const forced = new URLSearchParams(location.search).get('state');
+let loading = true, failed = forced === 'error' ? new Set(['tiles','chart','areas','attention','stuck','list']) : new Set();
+let route = {view:'overview', q:new URLSearchParams()};
+let pageSize = 15, showTable = false;
+const reasons = {};
+
+const P = () => route.q.get('p') === '2026-10' ? '2026-10' : '2026-11';
+const info = () => PERIODS[P()];
+const tasks = () => forced === 'empty' ? [] : TASKS.map(t => P() === '2026-10' ? {...t, state:'done', done:t.oct, note:''} : t);
+const journals = () => forced === 'empty' ? [] : JOURNALS[P()];
+const recs = () => forced === 'empty' ? [] : RECS.map(r => P() === '2026-10' ? {...r, state:'reconciled', support:r.ledger, diff:0, note:''} : r);
+const isOverdue = t => t.state !== 'done' && t.due < info().wd;
+const holds = (id, list) => { const seen = new Set(); const walk = x => list.forEach(t => { if (t.deps.includes(x) && t.state !== 'done' && !seen.has(t.id)) { seen.add(t.id); walk(t.id); } }); walk(id); return [...seen]; };
+const rank = t => t.state === 'done' ? 3 : isOverdue(t) ? 0 : t.state === 'blocked' ? 1 : 2;
+const sortTasks = l => [...l].sort((a,b) => rank(a)-rank(b) || a.due-b.due || a.id.localeCompare(b.id));
+
+function dueText(due, done) {
+  const d = fdate(info().days[due-1]);
+  if (done) return d;
+  const n = due - info().wd;
+  const rel = n < 0 ? `${plural(-n,'working day')} overdue` : n === 0 ? 'due today' : `in ${plural(n,'working day')}`;
+  return `${d} · <span class="${n<0?'text-red-700 font-medium':''}">${rel}</span>`;
+}
+const TONE = {neutral:'bg-slate-100 text-slate-700', info:'bg-blue-50 text-blue-800', success:'bg-green-50 text-green-800', warning:'bg-amber-50 text-amber-800', danger:'bg-red-50 text-red-800'};
+const badge = (tone, text) => `<span class="inline-block whitespace-nowrap rounded-full px-2 text-xs font-medium leading-5 ${TONE[tone]}">${text}</span>`;
+const taskBadge = t => t.state === 'done' ? badge('success','Done') : t.state === 'blocked' ? badge('danger','Blocked') : isOverdue(t) ? badge('danger','Overdue') : t.state === 'progress' ? badge('info','In progress') : badge('neutral','Not started');
+const JB = {pending:['info','Pending approval'], approved:['success','Approved'], rejected:['danger','Rejected']};
+const RB = {reconciled:['success','Reconciled'], difference:['warning','Has difference'], open:['neutral','Not started']};
+
+const ICON = {
+  home:'<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>', tasks:'<path d="m3 6 2 2 3-3M3 17l2 2 3-3M12 6h9M12 12h9M12 18h9"/>',
+  journals:'<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/>', recs:'<path d="M12 3v18M5 7h14M5 7l-3 7h6zM19 7l-3 7h6zM8 21h8"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>', check:'<path d="m5 12 5 5 9-11"/>', alert:'<path d="M12 3 2 21h20zM12 10v4M12 17v.5"/>', empty:'<path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/>'
+};
+const icon = (n, c='size-4') => `<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
+
+const BTN = 'inline-flex h-8 items-center justify-center gap-1.5 rounded border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50 aria-disabled:opacity-60';
+const PRI = 'inline-flex h-8 items-center justify-center gap-1.5 rounded border border-blue-700 bg-blue-700 px-3 font-medium text-white hover:bg-blue-800 aria-disabled:opacity-60';
+const CARD = 'rounded-md border border-slate-200 bg-white';
+const href = (view, params={}) => '#' + view + '?' + new URLSearchParams({p:P(), ...params});
+
+const skel = h => `<div class="motion-safe:animate-pulse space-y-3 p-4" aria-hidden="true">${'<div class="h-4 rounded bg-slate-200"></div>'.repeat(h)}</div>`;
+const errorBox = (key, what) => `<div role="alert" class="p-4">Could not load ${what}. <button class="${BTN} ml-2" data-retry="${key}">Retry</button></div>`;
+const emptyBox = (title, text, action='') => `<div class="flex flex-col items-center gap-2 p-8 text-center text-slate-600">${icon('empty','size-8')}<p class="font-medium text-[#0f172a]">${title}</p><p>${text}</p>${action}</div>`;
+const widget = (key, what, rows, render) => loading ? skel(rows) : failed.has(key) ? errorBox(key, what) : render();
+const noClose = () => emptyBox(`No close tasks for ${info().name}`, 'Tasks, journals and reconciliations appear here once the close is opened.', P()==='2026-11' ? `<a class="${BTN}" href="#overview?p=2026-10">View October 2026</a>` : '');
+
+/* ---------- overview ---------- */
+function tiles() {
+  const T = tasks(), J_ = journals(), R_ = recs(), wd = info().wd, cur = P() === '2026-11';
+  const done = T.filter(t=>t.state==='done').length;
+  const octDone = TASKS.filter(t=>t.oct<=wd).length, octOver = TASKS.filter(t=>t.due<wd && t.oct>=wd).length, octBlk = TASKS.filter(t=>t.octBlocked).length;
+  const pend = J_.filter(j=>j.status==='pending');
+  const diff = R_.reduce((s,r)=>s+Math.abs(r.diff),0);
+  const vs = (now, then) => cur ? `${signed(now-then)} vs October, day ${wd}` : '— no earlier period to compare';
+  const data = [
+    ['Tasks completed', `${done} of ${T.length}`, vs(done,octDone), href('tasks',{status:'done'})],
+    ['Overdue tasks', T.filter(isOverdue).length, vs(T.filter(isOverdue).length, octOver), href('tasks',{status:'overdue'})],
+    ['Blocked tasks', T.filter(t=>t.state==='blocked').length, vs(T.filter(t=>t.state==='blocked').length, octBlk), href('tasks',{status:'blocked'})],
+    ['Journals awaiting your approval', pend.length, vs(pend.length, OCT_DAY3.approvals), href('journals',{status:'pending'})],
+    ['Differences, absolute', money(diff), cur ? `${diff>=OCT_DAY3.difference?'+':'-'}${money(Math.abs(diff-OCT_DAY3.difference))} vs October, day 3` : '— no earlier period to compare', href('reconciliations',{status:'difference'})]
+  ];
+  return data.map(([l,v,d,h]) => `<a href="${h}" class="${CARD} block min-h-24 p-4 hover:bg-slate-50"><span class="block text-xs font-medium text-slate-600">${l}</span><span class="mt-1 block font-semibold tabular-nums ${String(v).length>10?'text-xl':'text-2xl'}">${v}</span><span class="block text-xs tabular-nums text-slate-600">${d}</span></a>`).join('');
+}
+
+function attention() {
+  const T = tasks(), wd = info().wd, items = [];
+  const bl = T.filter(t=>t.state==='blocked');
+  if (bl.length) { const down = new Set(bl.flatMap(t=>holds(t.id,T))); items.push([bl.length, 'blocked tasks', `holding up ${plural(down.size,'later task')}`, badge('danger','Blocked'), href('tasks',{status:'blocked'})]); }
+  const od = T.filter(isOverdue);
+  if (od.length) items.push([od.length, 'overdue tasks', `oldest ${plural(wd-Math.min(...od.map(t=>t.due)),'working day')}`, badge('danger','Overdue'), href('tasks',{status:'overdue'})]);
+  const pj = journals().filter(j=>j.status==='pending');
+  if (pj.length) items.push([pj.length, 'journals to approve', `${money(pj.reduce((s,j)=>s+j.amount,0))} · oldest ${fdate(pj.map(j=>j.at).sort()[0])}`, badge('info','Your approval'), href('journals',{status:'pending'})]);
+  const df = recs().filter(r=>r.state==='difference');
+  if (df.length) items.push([df.length, 'accounts with a difference', `${money(df.reduce((s,r)=>s+Math.abs(r.diff),0))} absolute`, badge('warning','Difference'), href('reconciliations',{status:'difference'})]);
+  const mine = T.filter(t=>t.owner===ME && t.state!=='done');
+  if (mine.length) items.push([mine.length, 'open tasks assigned to you', `first due ${fdate(info().days[Math.min(...mine.map(t=>t.due))-1])}`, badge('neutral','Yours'), href('tasks',{owner:ME, status:'open'})]);
+  if (!items.length) return `<p class="p-4 text-slate-600">Nothing needs attention. Checked ${info().updated}.</p>`;
+  return `<ul>${items.map(([n,l,x,b,h])=>`<li class="border-b border-slate-200 last:border-0"><a href="${h}" class="flex flex-wrap items-center gap-x-3 px-4 py-2 hover:bg-slate-50"><span class="w-6 text-right font-semibold tabular-nums">${n}</span><span class="font-medium text-blue-700">${l}</span><span class="flex-1 text-xs text-slate-600">${x}</span>${b}</a></li>`).join('')}</ul>`;
+}
+
+function chart() {
+  const T = tasks(), wd = info().wd, n = T.length, W = 640, H = 240, L = 48, B = 40, days = [1,2,3,4,5];
+  const plan = days.map(d=>T.filter(t=>t.due<=d).length);
+  const act = days.map(d=>d<=wd ? T.filter(t=>t.done && t.done<=d).length : null);
+  const prev = P()==='2026-11' ? days.map(d=>TASKS.filter(t=>t.oct<=d).length) : null;
+  if (showTable) return `<div class="overflow-x-auto"><table class="w-full" aria-label="Completed tasks by working day"><thead><tr class="border-b border-slate-200 text-left"><th class="h-10 px-4 font-medium">Working day</th><th class="px-4 text-right font-medium">Due by then</th><th class="px-4 text-right font-medium">Completed</th>${prev?'<th class="px-4 text-right font-medium">October</th>':''}</tr></thead><tbody>${days.map((d,i)=>`<tr class="border-b border-slate-100 tabular-nums"><td class="h-10 px-4">Day ${d} · ${fdate(info().days[i])}</td><td class="px-4 text-right">${plan[i]}</td><td class="px-4 text-right">${act[i]??'—'}</td>${prev?`<td class="px-4 text-right">${prev[i]}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+  const x = i => L + i*(W-L-24)/4, y = v => 12 + (H-B-12)*(1-v/n);
+  const line = (a, color, dash, w) => { const pts = a.map((v,i)=>v==null?null:`${x(i)},${y(v)}`).filter(Boolean); return `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash}"/>` + pts.map(p=>`<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="3" fill="${color}"/>`).join(''); };
+  const key = (c, t, s) => `<span class="inline-flex items-center gap-1.5"><svg width="24" height="8" aria-hidden="true"><line x1="0" y1="4" x2="24" y2="4" stroke="${c}" stroke-width="2" stroke-dasharray="${s}"/></svg>${t}</span>`;
+  return `<div class="px-4 pb-4"><div class="flex flex-wrap gap-4 py-2 text-xs text-slate-600">${key('#1d4ed8','Completed','')}${key('#475569','Due by then (plan)','6 4')}${prev?key('#94a3b8','October completed','2 3'):''}</div>
+  <svg viewBox="0 0 ${W} ${H}" class="w-full" role="img" aria-label="${act[wd-1]} of ${n} tasks completed by working day ${wd}; ${plan[wd-1]} are due by the end of that day.">
+  ${[0,10,20,30,40].map(v=>`<line x1="${L}" x2="${W-24}" y1="${y(v)}" y2="${y(v)}" stroke="#e2e8f0"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="#475569">${v}</text>`).join('')}
+  ${days.map((d,i)=>`<text x="${x(i)}" y="${H-22}" text-anchor="middle" font-size="12" fill="#475569">${d}</text>`).join('')}
+  <text x="${W/2}" y="${H-4}" text-anchor="middle" font-size="12" fill="#475569">Working day</text><text transform="translate(12 ${(H-B)/2}) rotate(-90)" text-anchor="middle" font-size="12" fill="#475569">Tasks completed</text>
+  ${prev?line(prev,'#94a3b8','2 3',2):''}${line(plan,'#475569','6 4',2)}${line(act,'#1d4ed8','',3)}</svg></div>`;
+}
+
+function areas() {
+  const T = tasks(), names = [...new Set(T.map(t=>t.area))];
+  const rows = names.map(a => { const l = T.filter(t=>t.area===a); return {a, n:l.length, d:l.filter(t=>t.state==='done').length, b:l.filter(t=>t.state==='blocked').length, o:l.filter(isOverdue).length}; }).sort((p,q)=>p.d/p.n-q.d/q.n);
+  return `<div class="overflow-x-auto"><table class="w-full"><thead><tr class="border-b border-slate-200 text-left"><th class="h-10 px-4 font-medium">Area</th><th class="w-2/5 px-2 font-medium">Progress</th><th class="px-2 text-right font-medium">Done</th><th class="px-2 text-right font-medium">Blocked</th><th class="px-4 text-right font-medium">Overdue</th></tr></thead><tbody>${rows.map(r=>`<tr class="border-b border-slate-100 last:border-0"><td class="h-10 whitespace-nowrap px-4"><a class="inline-flex min-h-6 items-center text-blue-700 hover:underline" href="${href('tasks',{area:r.a})}">${r.a}</a></td><td class="px-2"><div class="h-2 rounded-full bg-slate-200" aria-hidden="true"><div class="h-2 rounded-full bg-blue-700" style="width:${r.d/r.n*100}%"></div></div></td><td class="whitespace-nowrap px-2 text-right tabular-nums">${r.d} of ${r.n}</td><td class="px-2 text-right tabular-nums">${r.b}</td><td class="px-4 text-right tabular-nums">${r.o}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+const openBtn = (kind, id, label) => `<button class="inline-flex min-h-6 items-center text-left font-medium text-blue-700 hover:underline" data-open="${kind}" data-id="${id}">${label}</button>`;
+const th = (t, right) => `<th scope="col" class="h-10 whitespace-nowrap px-3 font-medium ${right?'text-right':'text-left'}">${t}</th>`;
+const td = (h, cls='') => `<td class="h-10 whitespace-nowrap px-3 ${cls}">${h}</td>`;
+const table = (label, heads, rows) => `<div class="overflow-x-auto"><table class="w-full" aria-label="${label}"><thead class="border-b border-slate-200"><tr>${heads}</tr></thead><tbody>${rows.map(r=>`<tr class="border-b border-slate-100 last:border-0 hover:bg-slate-50">${r}</tr>`).join('')}</tbody></table></div>`;
+
+function stuck() {
+  const T = tasks(), l = T.filter(t=>t.state==='blocked'||isOverdue(t)).map(t=>({...t, h:holds(t.id,T).length})).sort((a,b)=>b.h-a.h||a.due-b.due);
+  if (!l.length) return emptyBox('Nothing is stuck','No task is blocked or overdue.', `<a class="${BTN}" href="${href('tasks')}">View all tasks</a>`);
+  return table('Blocked and overdue tasks', th('Task')+th('Status')+th('Owner')+th('Due')+th('Holds up',1)+th('Reason'),
+    l.map(t=>td(openBtn('task',t.id,esc(t.title)))+td(taskBadge(t))+td(t.owner)+td(dueText(t.due))+td(plural(t.h,'task'),'text-right tabular-nums')+td(`<span class="block max-w-xs truncate" title="${esc(t.note)}">${esc(t.note)||'—'}</span>`)));
+}
+
+/* ---------- lists ---------- */
+const LISTS = {
+  tasks: {title:'Close tasks', noun:'tasks', all:tasks,
+    tabs:[['all','All',()=>true],['open','Open',t=>t.state!=='done'],['overdue','Overdue',isOverdue],['blocked','Blocked',t=>t.state==='blocked'],['done','Done',t=>t.state==='done']],
+    filters:[['area','Area'],['owner','Owner']], sort:sortTasks,
+    heads:()=>th('Number')+th('Task')+th('Area')+th('Owner')+th('Status')+th('Due'),
+    row:t=>td(t.id,'tabular-nums')+td(openBtn('task',t.id,esc(t.title)))+td(t.area)+td(t.owner)+td(taskBadge(t))+td(dueText(t.due,t.state==='done'))},
+  journals: {title:'Journals', noun:'journals', all:journals,
+    tabs:[['all','All',()=>true],['pending','Awaiting your approval',j=>j.status==='pending'],['approved','Approved',j=>j.status==='approved'],['rejected','Rejected',j=>j.status==='rejected']],
+    filters:[['by','Prepared by']], sort:l=>[...l].sort((a,b)=>(b.status==='pending')-(a.status==='pending')||a.at.localeCompare(b.at)),
+    heads:()=>th('Journal')+th('Description')+th('Prepared by')+th('Submitted')+th('Status')+th('Amount (EUR)',1),
+    row:j=>td(j.id,'tabular-nums')+td(openBtn('journal',j.id,esc(j.title)))+td(j.by)+td(fdate(j.at))+td(badge(...JB[j.status]))+td(money(j.amount),'text-right tabular-nums')},
+  reconciliations: {title:'Reconciliations', noun:'accounts', all:recs,
+    tabs:[['all','All',()=>true],['difference','Has difference',r=>r.state==='difference'],['open','Not started',r=>r.state==='open'],['reconciled','Reconciled',r=>r.state==='reconciled']],
+    filters:[['owner','Owner']], sort:l=>{const o={difference:0,open:1,reconciled:2};return [...l].sort((a,b)=>o[a.state]-o[b.state]||Math.abs(b.diff)-Math.abs(a.diff));},
+    heads:()=>th('Account')+th('Name')+th('Owner')+th('Status')+th('Due')+th('Ledger (EUR)',1)+th('Supporting (EUR)',1)+th('Difference (EUR)',1),
+    row:r=>td(r.id,'tabular-nums')+td(openBtn('rec',r.id,esc(r.title)))+td(r.owner)+td(badge(...RB[r.state]))+td(dueText(r.due,r.state==='reconciled'))+td(money(r.ledger),'text-right tabular-nums')+td(money(r.support),'text-right tabular-nums')+td(money(r.diff),'text-right tabular-nums')}
+};
+
+function filtered(cfg, status) {
+  const q = (route.q.get('q')||'').trim().toLowerCase();
+  const tab = cfg.tabs.find(t=>t[0]===status) || cfg.tabs[0];
+  return cfg.sort(cfg.all().filter(x => tab[2](x) && (!q || `${x.id} ${x.title}`.toLowerCase().includes(q)) && cfg.filters.every(([k]) => !route.q.get(k) || x[k]===route.q.get(k))));
+}
+
+function setQuery(changes) {
+  Object.entries(changes).forEach(([k,v]) => v ? route.q.set(k,v) : route.q.delete(k));
+  history.replaceState(null,'','#'+route.view+'?'+route.q);
+  renderResults();
+}
+
+function renderResults() {
+  const cfg = LISTS[route.view], box = $('#results'); if (!cfg) return;
+  const status = route.q.get('status') || 'all';
+  const focusKey = document.activeElement?.dataset?.key;
+  $('#tabs').innerHTML = cfg.tabs.map(([k,l])=>`<button data-key="tab-${k}" data-tab="${k}" aria-pressed="${k===status}" class="h-8 border-b-2 px-3 font-medium ${k===status?'border-blue-700 text-blue-700':'border-transparent text-slate-600 hover:text-slate-900'}">${l} ${loading||failed.has('list')?'':`<span class="tabular-nums">${filtered(cfg,k).length}</span>`}</button>`).join('');
+  const chips = [['q','Search'],...cfg.filters].filter(([k])=>route.q.get(k));
+  $('#chips').innerHTML = chips.length ? chips.map(([k,l])=>`<button data-key="chip-${k}" data-clear="${k}" class="h-6 rounded-full border border-slate-300 bg-white px-2 text-xs">${l}: ${esc(route.q.get(k))} <span aria-hidden="true">×</span><span class="sr-only">, remove filter</span></button>`).join('') + `<button data-key="clear" data-clear="all" class="h-6 text-xs font-medium text-blue-700 underline">Clear all</button>` : '';
+  box.innerHTML = widget('list', cfg.noun, 8, () => {
+    if (!cfg.all().length) return noClose();
+    const l = filtered(cfg,status);
+    if (!l.length) return emptyBox(`No ${cfg.noun} match these filters`, 'Change the search or filters.', `<button class="${BTN}" data-clear="everything">Clear filters</button>`);
+    const pages = Math.ceil(l.length/pageSize), pg = Math.min(pages, +route.q.get('page')||1), from = (pg-1)*pageSize;
+    return table(cfg.title, cfg.heads(), l.slice(from,from+pageSize).map(cfg.row)) +
+      `<div class="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-3 py-2"><span class="tabular-nums text-slate-600">${from+1}–${Math.min(from+pageSize,l.length)} of ${l.length}</span><label class="flex items-center gap-2">Rows per page <select id="size" data-key="size" class="h-8 rounded border border-slate-300 bg-white px-2">${[15,25,50].map(n=>`<option ${n===pageSize?'selected':''}>${n}</option>`).join('')}</select></label><button data-key="prev" class="${BTN}" data-page="${pg-1}" aria-disabled="${pg===1}">Previous</button><button data-key="next" class="${BTN}" data-page="${pg+1}" aria-disabled="${pg===pages}">Next</button></div>`;
+  });
+  if (focusKey) document.querySelector(`[data-key="${focusKey}"]`)?.focus();
+  if (!loading) $('#live').textContent = failed.has('list') ? '' : plural(filtered(cfg,status).length, 'result');
+}
+
+/* ---------- page ---------- */
+function header(title) {
+  const i = info(), pend = journals().filter(j=>j.status==='pending').length;
+  const sub = P()==='2026-11' ? `Working day ${i.wd} of 5 · target close ${fdate(i.days[4])}, in 2 working days` : `Closed on ${fdate(i.days[4])} · working day 5 of 5`;
+  return `<div class="mb-4 flex flex-wrap items-end gap-3"><div class="mr-auto"><h1 class="text-xl font-semibold" tabindex="-1">${title}</h1><p class="text-xs text-slate-600">${sub} · Updated ${i.updated}</p></div>
+   <label class="flex items-center gap-2 font-medium">Period <select id="period" class="h-8 rounded border border-slate-300 bg-white px-2 font-normal">${Object.entries(PERIODS).map(([k,v])=>`<option value="${k}" ${k===P()?'selected':''}>${v.name}</option>`).join('')}</select></label>
+   <button id="export" class="${BTN}">${icon('download')}Export CSV</button>
+   ${pend && !loading && route.view!=='journals' ? `<a class="${PRI}" href="${href('journals',{status:'pending'})}">${icon('check')}Review ${plural(pend,'approval')}</a>` : ''}</div>`;
+}
+
+const section = (id, title, body, extra='') => `<section aria-labelledby="${id}-h" class="${CARD} min-w-0"><div class="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2"><h2 id="${id}-h" class="py-1 font-semibold">${title}</h2>${extra}</div><div id="${id}">${body}</div></section>`;
+
+function render() {
+  $('#nav').innerHTML = [['overview','Close overview','home'],['tasks','Close tasks','tasks'],['journals','Journals','journals'],['reconciliations','Reconciliations','recs']].map(([v,l,i])=>`<a href="${href(v)}" ${v===route.view?'aria-current="page"':''} class="flex h-8 items-center gap-2 rounded px-2 ${v===route.view?'bg-slate-100 font-medium text-blue-700':'text-slate-700 hover:bg-slate-50'}">${icon(i)}${l}</a>`).join('');
+  const m = $('#main'), cfg = LISTS[route.view];
+  if (!cfg) {
+    const body = !loading && !failed.size && !tasks().length ? `<div class="${CARD}">${noClose()}</div>` :
+      `<div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">${loading ? `<div class="${CARD} h-24">${skel(2)}</div>`.repeat(5) : failed.has('tiles') ? `<div class="${CARD} col-span-full">${errorBox('tiles','the key figures')}</div>` : tiles()}</div>
+      <div class="mb-4 grid gap-4 xl:grid-cols-2">${section('attention','Needs attention',widget('attention','the attention list',5,attention))}${section('areas','Progress by area',widget('areas','area progress',8,areas))}</div>
+      <div class="space-y-4">${section('stuck','What is stuck',widget('stuck','stuck tasks',5,stuck))}${section('chart','Completed tasks by working day',widget('chart','the completion trend',6,chart),`<button id="toggle" class="${BTN}">${showTable?'Show chart':'Show table'}</button>`)}</div>`;
+    m.innerHTML = header('Month-end close · '+info().name) + body;
+  } else {
+    const opts = k => [...new Set(cfg.all().map(x=>x[k]))].sort();
+    m.innerHTML = header(`${cfg.title} · ${info().name}`) + `<div class="${CARD}"><div id="tabs" class="flex flex-wrap border-b border-slate-200 px-2 pt-1"></div>
+     <div class="flex flex-wrap items-end gap-3 p-3"><label class="block text-sm font-medium">Search<input id="q" type="search" value="${esc(route.q.get('q')||'')}" placeholder="Number or name" class="mt-1 block h-8 w-56 rounded border border-slate-300 px-2 font-normal"></label>
+     ${cfg.filters.map(([k,l])=>`<label class="block text-sm font-medium">${l}<select data-filter="${k}" class="mt-1 block h-8 rounded border border-slate-300 bg-white px-2 font-normal"><option value="">All</option>${opts(k).map(o=>`<option ${route.q.get(k)===o?'selected':''}>${o}</option>`).join('')}</select></label>`).join('')}</div>
+     <div id="chips" class="flex flex-wrap items-center gap-2 px-3 pb-2 empty:hidden"></div><div id="results" class="border-t border-slate-200"></div></div>`;
+    renderResults();
+  }
+  document.title = `${cfg?cfg.title:'Month-end close'} · ${info().name}`;
+}
+
+/* ---------- record dialog ---------- */
+const dlg = $('#dlg');
+let current = null;
+const field = (l, v) => `<div><dt class="text-xs text-slate-600">${l}</dt><dd class="mt-0.5">${v}</dd></div>`;
+const shell = (title, fields, body, foot='') => `<div class="p-4"><h2 id="dlgTitle" class="mb-3 text-xl font-semibold">${title}</h2><dl class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">${fields}</dl>${body}<div class="mt-4 flex flex-wrap justify-end gap-2"><button class="${BTN} mr-auto" data-close>Close</button>${foot}</div></div>`;
+const listOf = (title, ids, T) => `<h3 class="mt-3 font-semibold">${title}</h3>${ids.length ? `<ul>${ids.map(id=>{const t=T.find(x=>x.id===id);return `<li class="flex items-center gap-2 py-1">${openBtn('task',id,esc(t.title))}${taskBadge(t)}<span class="text-xs text-slate-600">${t.owner}</span></li>`}).join('')}</ul>` : '<p class="py-1 text-slate-600">None.</p>'}`;
+
+function openRecord(kind, id) {
+  current = {kind,id};
+  if (kind === 'task') {
+    const T = tasks(), t = T.find(x=>x.id===id);
+    dlg.innerHTML = shell(`${t.id} · ${esc(t.title)}`, field('Status',taskBadge(t))+field('Owner',t.owner)+field('Area',t.area)+field('Due',dueText(t.due,t.state==='done')),
+      `${t.note?`<p class="rounded border border-slate-200 bg-slate-50 p-3">${esc(t.note)}</p>`:''}${t.done?`<p>Completed ${fdate(info().days[t.done-1])} by ${t.owner}.</p>`:''}${listOf('Waits for',t.deps,T)}${listOf('Holds up',holds(t.id,T),T)}`);
+  } else if (kind === 'journal') {
+    const j = journals().find(x=>x.id===id), t = tasks().find(x=>x.id===j.task), pend = j.status==='pending';
+    dlg.innerHTML = shell(`${j.id} · ${esc(j.title)}`, field('Status',badge(...JB[j.status]))+field('Prepared by',j.by)+field('Submitted',fdate(j.at))+field('Close task',openBtn('task',t.id,t.id)),
+      table('Journal lines', th('Account')+th('Debit',1)+th('Credit',1), [...j.lines.map(([a,d,c])=>td(a)+td(d?money(d):'—','text-right tabular-nums')+td(c?money(c):'—','text-right tabular-nums')), td('<b>Total</b>')+td(money(j.amount),'text-right font-semibold tabular-nums')+td(money(j.amount),'text-right font-semibold tabular-nums')]) +
+      `<h3 class="mt-3 font-semibold">Activity</h3><ul>${j.log.map(([at,who,what])=>`<li class="py-1">${fdate(at)} · ${who} · ${esc(what)}</li>`).join('')}</ul>` +
+      (pend ? `<label class="mt-3 block font-medium" for="reason">Reason for rejection <span class="font-normal text-slate-600">(required to reject)</span></label><textarea id="reason" rows="2" class="mt-1 w-full rounded border border-slate-300 p-2" aria-describedby="reasonErr">${esc(reasons[id]||'')}</textarea><p id="reasonErr" role="alert" class="text-red-700"></p>` : ''),
+      pend ? `<button class="${BTN}" data-decide="rejected">Reject</button><button class="${PRI}" data-decide="approved">Approve</button>` : '');
+  } else {
+    const r = recs().find(x=>x.id===id);
+    dlg.innerHTML = shell(`${r.id} · ${esc(r.title)}`, field('Status',badge(...RB[r.state]))+field('Owner',r.owner)+field('Due',dueText(r.due,r.state==='reconciled'))+field('Difference',money(r.diff)),
+      `<p class="tabular-nums">Ledger ${money(r.ledger)} · supporting balance ${money(r.support)}</p>${r.note?`<p class="mt-2 rounded border border-slate-200 bg-slate-50 p-3">${esc(r.note)}</p>`:''}`);
+  }
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('[data-close]').focus();
+}
+
+function toast(msg) {
+  $('#toast').innerHTML = `<p class="rounded-md border border-slate-200 bg-white px-4 py-3 shadow-lg">${esc(msg)}</p>`;
+  clearTimeout(toast.t); toast.t = setTimeout(()=>$('#toast').innerHTML='', 5000);
+}
+
+function decide(btn, status) {
+  if (btn.getAttribute('aria-disabled')==='true') return;
+  const j = journals().find(x=>x.id===current.id), reason = $('#reason').value.trim();
+  if (status==='rejected' && !reason) { $('#reasonErr').textContent = 'Enter why you are rejecting this journal.'; $('#reason').setAttribute('aria-invalid','true'); $('#reason').focus(); return; }
+  dlg.querySelectorAll('[data-decide]').forEach(b=>b.setAttribute('aria-disabled','true'));
+  btn.innerHTML = '<span class="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span>' + btn.textContent;
+  setTimeout(() => {
+    j.status = status;
+    j.log.push(['2026-12-03', ME, status==='approved' ? 'Approved' : 'Rejected: '+reason]);
+    delete reasons[j.id];
+    dlg.close(); render();
+    ($('[data-open="journal"]') || $('h1')).focus();
+    toast(status==='approved' ? `Journal ${j.id} approved` : `Journal ${j.id} rejected and returned to ${j.by}`);
+  }, 500);
+}
+
+function exportCsv() {
+  if (loading || failed.has('list') || failed.has('stuck')) return toast('Nothing to export until the data has loaded');
+  const cfg = LISTS[route.view];
+  const data = cfg ? filtered(cfg, route.q.get('status')||'all') : sortTasks(tasks());
+  if (!data.length) return toast('Nothing to export');
+  const cols = route.view==='journals' ? ['id','title','by','at','status','amount'] : route.view==='reconciliations' ? ['id','title','owner','state','ledger','support','diff'] : ['id','title','area','owner','due','state','note'];
+  const cell = v => `"${String(v??'').replace(/"/g,'""')}"`;
+  const csv = [cols, ...data.map(x=>cols.map(c=>x[c]))].map(r=>r.map(cell).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff'+csv], {type:'text/csv'}));
+  a.download = `close-${route.view}-${P()}.csv`; a.click(); URL.revokeObjectURL(a.href);
+  toast(`Exported ${plural(data.length,'row')} to ${a.download}`);
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('button,a'); if (!el) return;
+  if (el.id==='skip') { e.preventDefault(); $('#main').focus(); return; }
+  const d = el.dataset;
+  if (d.open) openRecord(d.open, d.id);
+  else if (d.close !== undefined) dlg.close();
+  else if (d.decide) decide(el, d.decide);
+  else if (d.retry) { failed.delete(d.retry); render(); const h = $('h1'); h.focus(); }
+  else if (d.tab) setQuery({status:d.tab, page:null});
+  else if (d.page) { if (el.getAttribute('aria-disabled')!=='true') setQuery({page:d.page}); }
+  else if (d.clear) {
+    const cfg = LISTS[route.view], all = d.clear==='all'||d.clear==='everything';
+    const keys = all ? ['q',...cfg.filters.map(f=>f[0])] : [d.clear];
+    keys.forEach(k => { const c = k==='q' ? $('#q') : $(`[data-filter="${k}"]`); c.value=''; });
+    setQuery(Object.fromEntries([...keys,'page',...(d.clear==='everything'?['status']:[])].map(k=>[k,null])));
+    $('#q').focus();
+  }
+  else if (el.id==='export') exportCsv();
+  else if (el.id==='toggle') { showTable = !showTable; $('#chart').innerHTML = chart(); el.textContent = showTable?'Show chart':'Show table'; }
+});
+document.addEventListener('input', e => {
+  if (e.target.id==='q') setQuery({q:e.target.value, page:null});
+  if (e.target.id==='reason') { reasons[current.id] = e.target.value; $('#reasonErr').textContent=''; e.target.removeAttribute('aria-invalid'); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id==='period') { route.q = new URLSearchParams({p:t.value}); history.replaceState(null,'','#'+route.view+'?'+route.q); render(); $('#period').focus(); }
+  else if (t.dataset.filter) setQuery({[t.dataset.filter]:t.value, page:null});
+  else if (t.id==='size') { pageSize = +t.value; setQuery({page:null}); }
+});
+
+function readHash() {
+  const [v, q] = location.hash.slice(1).split('?');
+  route = {view: LISTS[v] ? v : 'overview', q: new URLSearchParams(q)};
+}
+addEventListener('hashchange', () => { if (dlg.open) dlg.close(); readHash(); render(); scrollTo(0,0); $('h1').focus(); });
+
+readHash(); render();
+if (forced !== 'loading') setTimeout(() => { loading = false; render(); }, 450);
+</script>
+</body>
+</html>

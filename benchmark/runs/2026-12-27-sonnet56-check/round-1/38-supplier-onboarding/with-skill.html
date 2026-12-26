@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New supplier request · Procurement</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden]{display:none!important}
+  html{scroll-padding-bottom:6rem}
+  :focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+  [aria-invalid="true"]{border-color:#b91c1c!important}
+  dialog::backdrop{background:rgb(15 23 42 / .4)}
+  dialog.panel{margin:0 0 0 auto;height:100vh;max-height:100vh;width:min(480px,100vw)}
+</style>
+</head>
+<body class="bg-white text-sm text-slate-900 antialiased">
+<svg hidden>
+  <!-- Icon shapes from Lucide (https://lucide.dev), ISC License -->
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.83 2.83 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18M2 22h20M10 6h4M10 10h4M10 14h4"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 3h3l3 12h11l3-8H6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6M3 13a9 9 0 1 0 3-7.7L3 8"/></symbol>
+</svg>
+
+<div class="flex min-h-screen">
+  <aside class="hidden w-56 shrink-0 border-r border-slate-200 bg-slate-50 p-3 md:block">
+    <p class="px-2 py-1 font-semibold">Procurement</p>
+    <nav aria-label="Main" class="mt-3 space-y-1" id="nav"></nav>
+    <p class="mt-6 px-2 text-xs text-slate-600">Signed in as Nguyễn Minh Anh<br>Buyer</p>
+  </aside>
+  <main class="flex min-w-0 flex-1 flex-col" id="app"></main>
+</div>
+
+<dialog id="confirm" class="w-[min(440px,92vw)] rounded-lg p-0 shadow-xl"></dialog>
+<dialog id="contactPanel" class="panel p-0 shadow-xl" aria-labelledby="panelTitle"></dialog>
+<div id="toast" role="status" class="fixed right-4 top-4 z-50"></div>
+
+<script>
+"use strict";
+/* ---------- Mock reference data (fictional) ---------- */
+const USER = 'Nguyễn Minh Anh';
+const EXISTING = [
+  {code:'SUP-00124', name:'Công ty TNHH Bao Bì Sao Mai', tax:'0312845679', status:'Active', owner:'Lê Quốc Huy'},
+  {code:'SUP-00208', name:'Lotus Office Supplies JSC', tax:'0108234561', status:'Active', owner:'Nguyễn Minh Anh'},
+  {code:'SUP-00311', name:'Northwind Logistics Pte Ltd', tax:'201512345K', status:'Blocked', owner:'Trần Bảo Châu'}
+];
+const COUNTRIES = {
+  VN:{name:'Vietnam', tax:/^\d{10}(-\d{3})?$/, hint:'10 digits, or 13 as 0312345678-001', currency:'VND'},
+  SG:{name:'Singapore', tax:/^\d{8,9}[A-Z]$/i, hint:'UEN, for example 201912345K', currency:'SGD'},
+  DE:{name:'Germany', tax:/^DE\d{9}$/i, hint:'VAT ID: DE followed by 9 digits', currency:'EUR'},
+  CN:{name:'China', tax:/^[0-9A-Z]{18}$/i, hint:'18-character social credit code', currency:'CNY'},
+  US:{name:'United States', tax:/^\d{2}-?\d{7}$/, hint:'EIN, for example 12-3456789', currency:'USD'}
+};
+const CATEGORIES = ['Packaging','Office supplies','IT services','Construction and maintenance','Logistics','Food and catering'];
+const TERMS = ['Net 15','Net 30','Net 45','Net 60','Payment in advance'];
+const DOCS = [
+  {key:'reg', name:'Business registration certificate', req:()=>true},
+  {key:'tax', name:'Tax registration certificate', req:()=>true},
+  {key:'bank', name:'Bank account confirmation letter', req:()=>true},
+  {key:'coc', name:'Signed supplier code of conduct', req:()=>true},
+  {key:'ins', name:'Liability insurance certificate', expires:true, show:c=>['Construction and maintenance','Logistics'].includes(c), req:()=>true},
+  {key:'safety', name:'Occupational safety certificate', expires:true, show:c=>c==='Construction and maintenance', req:()=>true},
+  {key:'food', name:'Food safety certificate', expires:true, show:c=>c==='Food and catering', req:()=>true},
+  {key:'nda', name:'Signed data protection agreement', show:c=>c==='IT services', req:()=>true},
+  {key:'iso', name:'ISO 9001 certificate', expires:true, req:()=>false}
+];
+const STEPS = ['Company','Contacts','Bank and terms','Documents','Review and submit'];
+const MAX_MB = 10, DRAFT_KEY = 'supplierRequestDraft.v1';
+
+/* ---------- State ---------- */
+const blank = () => ({
+  company:{country:'VN',legalName:'',tradeName:'',taxId:'',category:'',address:'',city:'',postal:'',website:'',spend:'',reason:''},
+  contacts:[],
+  bank:{bankName:'',holder:'',holderReason:'',account:'',account2:'',swift:'',currency:'VND',terms:'Net 30',termsReason:'',verifiedWith:'',verifiedOn:'',verified:false},
+  docs:{}, declare:false
+});
+let S = blank(), step = 0, reached = 0, dirty = false, view = 'wizard';
+let touched = new Set(), attempted = new Set(), draftNote = '', savedAt = '', record = null, serverError = '', busy = false;
+const params = new URLSearchParams(location.search);
+let failOnce = params.get('fail') === 'submit';
+
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon = (n, cls='h-4 w-4') => `<svg class="${cls} shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const pad = n => String(n).padStart(2,'0');
+const fmtDate = d => `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`;
+const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtStamp = d => `${fmtDate(d)} ${fmtTime(d)}`;
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseDay = s => new Date(s + 'T00:00:00');
+const today = () => parseDay(isoDay(new Date()));
+const daysLeft = s => Math.round((parseDay(s) - today()) / 864e5);
+const money = v => new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(Number(v)||0);
+const size = b => b > 1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(b/1024))+' KB';
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/\b(cong ty|tnhh|co phan|jsc|ltd|pte|co|company)\b/g,'').replace(/[^a-z0-9]/g,'');
+const mask = a => a ? '•••• ' + a.replace(/\s/g,'').slice(-4) : '—';
+const docList = () => DOCS.filter(d => !d.show || d.show(S.company.category));
+const needsTermsReason = () => ['Net 45','Net 60','Payment in advance'].includes(S.bank.terms);
+const holderMismatch = () => S.bank.holder.trim() && S.company.legalName.trim() && norm(S.bank.holder) !== norm(S.company.legalName);
+const dupTax = () => EXISTING.find(s => s.tax.toLowerCase() === S.company.taxId.trim().toLowerCase());
+const dupName = () => { const n = norm(S.company.legalName); return n.length > 4 && EXISTING.find(s => norm(s.name).includes(n) || n.includes(norm(s.name))); };
+function approvers(){
+  const list = [{name:'Phạm Thu Trang', role:'Procurement manager', why:'Every new supplier'}];
+  const why = [];
+  if (needsTermsReason()) why.push(S.bank.terms === 'Payment in advance' ? 'advance payment' : 'terms over 30 days');
+  if (Number(S.company.spend) >= 500000000) why.push('annual spend from 500.000.000 ₫');
+  if (S.bank.currency !== 'VND') why.push('foreign currency');
+  if (holderMismatch()) why.push('account holder differs from legal name');
+  if (why.length) list.push({name:'Đỗ Hoàng Nam', role:'Finance controller', why:why.join(', ').replace(/^./,c=>c.toUpperCase())});
+  return list;
+}
+
+/* ---------- Validation ---------- */
+function errorsFor(i){
+  const e = [], add = (id,label,msg) => e.push({id,label,msg,step:i});
+  const c = S.company, b = S.bank;
+  if (i === 0){
+    if (!c.legalName.trim()) add('company.legalName','Legal name','Enter the name on the registration certificate');
+    const t = c.taxId.trim(), dup = dupTax();
+    if (!t) add('company.taxId','Tax ID','Enter the tax ID');
+    else if (!COUNTRIES[c.country].tax.test(t)) add('company.taxId','Tax ID','Check the format: ' + COUNTRIES[c.country].hint);
+    else if (dup) add('company.taxId','Tax ID',`Already used by ${dup.name} (${dup.code}, ${dup.status.toLowerCase()}). Ask ${dup.owner}, the supplier owner, to update that record`);
+    if (!c.category) add('company.category','Category','Choose what you will buy from them');
+    if (!c.address.trim()) add('company.address','Street address','Enter the registered address');
+    if (!c.city.trim()) add('company.city','City','Enter the city');
+    if (c.website && !/^https?:\/\/\S+\.\S+/.test(c.website)) add('company.website','Website','Start with https://, for example https://example.com');
+    if (!(Number(c.spend) > 0)) add('company.spend','Estimated annual spend','Enter an estimate above 0');
+    if (!c.reason.trim()) add('company.reason','Why this supplier','Say why a new supplier is needed');
+  }
+  if (i === 1){
+    if (!S.contacts.length) add('addContact','Contacts','Add at least one contact');
+    else if (!S.contacts.some(x => x.primary)) add('addContact','Contacts','Mark one contact as primary');
+  }
+  if (i === 2){
+    if (!b.bankName.trim()) add('bank.bankName','Bank name','Enter the bank name');
+    if (!b.holder.trim()) add('bank.holder','Account holder','Enter the account holder as the bank shows it');
+    if (holderMismatch() && !b.holderReason.trim()) add('bank.holderReason','Reason for different holder','Explain why the account is not in the legal name');
+    const acc = b.account.replace(/\s/g,'');
+    if (!/^[0-9A-Z]{6,34}$/i.test(acc)) add('bank.account','Account number or IBAN','Enter 6 to 34 letters or digits');
+    if (!b.account2 || b.account2.replace(/\s/g,'') !== acc) add('bank.account2','Confirm account number','Type the same account number again');
+    const sw = b.swift.trim();
+    if (c.country !== 'VN' && !sw) add('bank.swift','SWIFT/BIC','Enter the SWIFT/BIC for a bank outside Vietnam');
+    else if (sw && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/i.test(sw)) add('bank.swift','SWIFT/BIC','Enter 8 or 11 characters, for example BFTVVNVX');
+    if (needsTermsReason() && !b.termsReason.trim()) add('bank.termsReason','Reason for terms','Explain why Net 15 or Net 30 does not work');
+    if (!S.contacts.some(x => x.id === b.verifiedWith)) add('bank.verifiedWith','Confirmed with','Choose the contact you called');
+    if (!b.verifiedOn) add('bank.verifiedOn','Date of call','Enter the date of the call');
+    else if (daysLeft(b.verifiedOn) > 0) add('bank.verifiedOn','Date of call','The date cannot be in the future');
+    if (!b.verified) add('bank.verified','Call-back check','Call the contact on a known number, then tick this box');
+  }
+  if (i === 3){
+    docList().forEach(d => {
+      const f = S.docs[d.key];
+      if (!f && d.req()) add('file.'+d.key, d.name, 'Attach this document');
+      if (f && d.expires){
+        if (!f.expiry) add('exp.'+d.key, d.name+' expiry','Enter the expiry date');
+        else if (daysLeft(f.expiry) < 0) add('exp.'+d.key, d.name+' expiry','This certificate has expired. Ask for a current one');
+      }
+    });
+  }
+  if (i === 4 && !S.declare) add('declare','Declaration','Confirm the declaration before submitting');
+  return e;
+}
+const allErrors = () => [0,1,2,3,4].flatMap(errorsFor);
+const stepDone = i => i < 4 && errorsFor(i).length === 0;
+
+/* ---------- Field builders ---------- */
+const errP = id => `<p id="${id}-err" data-err="${id}" class="mt-1 text-red-700" hidden></p>`;
+function field(path, label, o={}){
+  const [g,k] = path.split('.'), v = S[g][k], req = o.req !== false;
+  const described = `${o.help?path+'-help ':''}${path}-err`;
+  const common = `id="${path}" data-bind="${path}" aria-describedby="${described}" ${req?'aria-required="true"':''}`;
+  const box = 'rounded border border-slate-300 bg-white px-2 ' + (o.w || 'w-full max-w-xl');
+  let ctl;
+  if (o.options) ctl = `<select ${common} class="h-8 ${box}">${o.options.map(([val,t])=>`<option value="${esc(val)}" ${val===v?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
+  else if (o.area) ctl = `<textarea ${common} rows="3" class="py-1.5 ${box}">${esc(v)}</textarea>`;
+  else ctl = `<input ${common} type="${o.type||'text'}" value="${esc(v)}" class="h-8 ${box}" autocomplete="off" ${o.ph?`placeholder="${esc(o.ph)}"`:''} ${o.attr||''}>`;
+  return `<div><label for="${path}" class="mb-1 block font-medium">${label}${req?' <span aria-hidden="true">*</span>':' <span class="font-normal text-slate-600">(optional)</span>'}</label>${ctl}${o.help?`<p id="${path}-help" class="mt-1 text-slate-600">${o.help}</p>`:''}${errP(path)}</div>`;
+}
+const section = (title, body) => `<section class="space-y-6"><h2 class="border-b border-slate-200 pb-2 text-base font-semibold">${title}</h2>${body}</section>`;
+const btn = 'inline-flex h-8 items-center justify-center gap-1.5 rounded border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50 disabled:opacity-60';
+const primary = 'inline-flex h-8 items-center justify-center gap-1.5 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800 disabled:opacity-60';
+const danger = 'inline-flex h-8 items-center rounded bg-red-700 px-3 font-medium text-white hover:bg-red-800';
+const badge = (tone, text) => `<span class="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${{neutral:'bg-slate-100 text-slate-700',info:'bg-blue-50 text-blue-800',success:'bg-green-50 text-green-800',warning:'bg-amber-50 text-amber-800',danger:'bg-red-50 text-red-800'}[tone]}">${text}</span>`;
+const table = (label, heads, rows) => `<div class="overflow-x-auto rounded-md border border-slate-200"><table class="w-full whitespace-nowrap text-left" aria-label="${label}"><thead class="border-b border-slate-200 bg-slate-50 text-slate-600"><tr>${heads.map(h=>`<th scope="col" class="h-10 px-3 font-medium">${h}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-200">${rows}</tbody></table></div>`;
+const empty = (ic, text, action) => `<div class="rounded-md border border-slate-200 p-8 text-center">${icon(ic,'mx-auto h-8 w-8 text-slate-400')}<p class="my-3 text-slate-600">${text}</p>${action}</div>`;
+
+/* ---------- Steps ---------- */
+function stepCompany(){
+  const c = S.company;
+  return section('Registration', 
+    field('company.country','Country of registration',{options:Object.entries(COUNTRIES).map(([k,v])=>[k,v.name]),w:'w-56'}) +
+    field('company.legalName','Legal name',{help:'As written on the registration certificate. Used on purchase orders.'}) +
+    `<p id="nameWarn" role="status" class="!mt-1 max-w-xl text-amber-800"></p>` +
+    field('company.tradeName','Trading name',{req:false}) +
+    field('company.taxId','Tax ID',{w:'w-64',help:COUNTRIES[c.country].hint+'. Checked against existing suppliers.'}) +
+    field('company.category','Category',{options:[['','Choose a category'],...CATEGORIES.map(x=>[x,x])],w:'w-72',help:'Sets which documents are required.'})) +
+  section('Registered address',
+    field('company.address','Street address') +
+    `<div class="flex max-w-xl flex-wrap items-start gap-3">${field('company.city','City',{w:'w-64'})}${field('company.postal','Postal code',{req:false,w:'w-28'})}</div>` +
+    field('company.website','Website',{req:false,type:'url',ph:'https://example.com'})) +
+  section('Business need',
+    field('company.spend','Estimated annual spend (VND)',{type:'number',w:'w-56',attr:'min="0" step="1000000" inputmode="numeric"',help:'<span id="spendText"></span>'}) +
+    field('company.reason','Why this supplier',{area:true,help:'Approvers read this first: what you will buy and why current suppliers do not cover it.'}));
+}
+function stepContacts(){
+  const add = `<button type="button" id="addContact" data-act="addContact" class="${btn}" aria-describedby="addContact-err">${icon('plus')}Add contact</button>`;
+  const rows = S.contacts.map(x => `<tr class="h-10"><td class="px-3 font-medium">${esc(x.first)} ${esc(x.last)}</td><td class="px-3">${esc(x.role)}</td><td class="px-3"><a class="text-blue-700 underline" href="mailto:${esc(x.email)}">${esc(x.email)}</a></td><td class="px-3"><a class="text-blue-700 underline" href="tel:${esc(x.phone.replace(/\s/g,''))}">${esc(x.phone)}</a></td><td class="px-3">${x.primary?badge('info','Primary'):'—'}</td><td class="px-3 py-1"><div class="flex justify-end gap-2"><button type="button" class="${btn}" data-act="editContact" data-id="${x.id}" aria-label="Edit ${esc(x.first+' '+x.last)}">${icon('pencil')}Edit</button><button type="button" class="${btn}" data-act="removeContact" data-id="${x.id}" aria-label="Remove ${esc(x.first+' '+x.last)}">${icon('trash')}Remove</button></div></td></tr>`).join('');
+  return section('Contacts', `<p class="text-slate-600">Add the people purchasing and accounting will deal with. One is the primary contact.</p>` +
+    (S.contacts.length ? `<div>${add}</div>${table('Supplier contacts',['Name','Role','Email','Phone','Primary','<span class="sr-only">Actions</span>'],rows)}` : empty('users','No contacts yet. Add the person who will receive purchase orders.',add)) + errP('addContact'));
+}
+function stepBank(){
+  const b = S.bank;
+  return section('Bank account',
+    field('bank.bankName','Bank name') +
+    field('bank.holder','Account holder') +
+    `<div id="holderBox" ${holderMismatch()?'':'hidden'}><p class="mb-3 max-w-xl rounded-md bg-amber-50 p-3 text-amber-800" role="status">The account holder differs from the legal name. This is a common sign of payment fraud; Finance will also review.</p>${field('bank.holderReason','Reason for different holder',{area:true})}</div>` +
+    field('bank.account','Account number or IBAN',{w:'w-80'}) +
+    field('bank.account2','Confirm account number',{w:'w-80',attr:'onpaste="return false"',help:'Type it again from the bank letter.'}) +
+    field('bank.swift','SWIFT/BIC',{w:'w-48',req:S.company.country!=='VN'}) +
+    field('bank.currency','Payment currency',{options:['VND','USD','EUR','SGD','CNY'].map(x=>[x,x]),w:'w-32'})) +
+  section('Payment terms',
+    field('bank.terms','Payment terms',{options:TERMS.map(x=>[x,x]),w:'w-64',help:'Days count from the invoice date. Longer than 30 days or advance payment adds Finance approval.'}) +
+    (needsTermsReason()?field('bank.termsReason','Reason for terms',{area:true}):'')) +
+  section('Call-back check',
+    `<p class="max-w-xl text-slate-600">Before submitting, call the supplier on a number you already trust (not one taken from the same email as the bank details) and read the account number back.</p>` +
+    (S.contacts.length ? field('bank.verifiedWith','Confirmed with',{options:[['','Choose a contact'],...S.contacts.map(x=>[x.id,`${x.first} ${x.last} · ${x.phone}`])]}) : `<p class="text-amber-800">No contacts yet. <button type="button" class="font-medium underline" data-act="go" data-step="1">Add a contact</button> first.</p><span id="bank.verifiedWith" tabindex="-1"></span>`) +
+    field('bank.verifiedOn','Date of call',{type:'date',w:'w-40',attr:`max="${isoDay(new Date())}"`}) +
+    `<div><label class="flex min-h-6 max-w-xl items-start gap-2"><input type="checkbox" id="bank.verified" data-bind="bank.verified" class="mt-0.5 h-4 w-4 accent-blue-700" ${b.verified?'checked':''} aria-describedby="bank.verified-err"><span>I confirmed the account number by phone with this contact <span aria-hidden="true">*</span></span></label>${errP('bank.verified')}</div>`);
+}
+function expiryText(f){
+  if (!f.expiry) return '';
+  const n = daysLeft(f.expiry), date = fmtDate(parseDay(f.expiry));
+  return n < 0 ? badge('danger',`Expired ${date} · ${-n} days ago`) : n <= 60 ? badge('warning',`Expires ${date} · in ${n} days`) : `<span class="text-slate-600">Expires ${date} · in ${n} days</span>`;
+}
+const fileLinks = (d,f) => `<a class="${btn}" href="${f.url}" target="_blank" rel="noopener" aria-label="Preview ${d.name}">${icon('eye')}Preview</a><a class="${btn}" href="${f.url}" download="${esc(f.name)}" aria-label="Download ${d.name}">${icon('download')}Download</a>`;
+function stepDocs(){
+  if (!S.company.category) return section('Supporting documents', empty('file','Choose a category on the Company step to see which documents are needed.',`<button type="button" class="${btn}" data-act="go" data-step="0">Go to Company</button>`));
+  const rows = docList().map(d => {
+    const f = S.docs[d.key];
+    return `<tr class="h-10"><th scope="row" class="px-3 font-medium">${d.name}${d.req()?' <span aria-hidden="true">*</span>':''}</th>
+    <td class="px-3">${f?badge('success','Attached'):d.req()?badge('warning','Missing'):badge('neutral','Optional')}</td>
+    <td class="px-3">${f?`<span class="inline-block max-w-[14rem] truncate align-bottom" title="${esc(f.name)}">${esc(f.name)}</span>`:'—'}</td>
+    <td class="px-3">${f?`${f.type} · ${size(f.size)}`:'—'}</td>
+    <td class="px-3 py-1">${!d.expires?'Does not expire':f?`<input type="date" id="exp.${d.key}" data-exp="${d.key}" value="${f.expiry||''}" aria-label="Expiry date of ${d.name}" aria-describedby="exp.${d.key}-err" class="h-8 rounded border border-slate-300 px-2"> <span data-exptext="${d.key}">${expiryText(f)}</span>`:'—'}</td>
+    <td class="px-3 py-1"><div class="flex justify-end gap-2"><button type="button" id="file.${d.key}" class="${btn}" data-act="pick" data-key="${d.key}" aria-label="${f?'Replace':'Choose file for'} ${d.name}" aria-describedby="file.${d.key}-err">${icon('upload')}${f?'Replace':'Choose file'}</button>${f?fileLinks(d,f)+`<button type="button" class="${btn}" data-act="removeDoc" data-key="${d.key}" aria-label="Remove ${d.name}">${icon('trash')}Remove</button>`:''}</div></td></tr>`;
+  }).join('');
+  const errs = docList().map(d => errP('file.'+d.key) + errP('exp.'+d.key)).join('');
+  return section('Supporting documents', `<p class="text-slate-600">PDF, JPG or PNG, up to ${MAX_MB} MB each. * Required for ${esc(S.company.category.toLowerCase())}.</p>
+    <p id="uploadError" role="alert" class="text-red-700"></p>${table('Supporting documents',['Document','Status','File','Type and size','Expiry','<span class="sr-only">Actions</span>'],rows)}<div>${errs}</div><input type="file" id="filePicker" accept=".pdf,.jpg,.jpeg,.png" hidden>`);
+}
+function summary(editable){
+  const c = S.company, b = S.bank;
+  const block = (title, i, pairs) => {
+    const bad = editable ? errorsFor(i).length : 0;
+    return `<section><div class="flex items-center justify-between border-b border-slate-200 pb-2"><h2 class="text-base font-semibold">${title} ${bad?badge('danger',bad+' to fix'):''}</h2>${editable?`<button type="button" class="${btn}" data-act="go" data-step="${i}" aria-label="Edit ${title}">${icon('pencil')}Edit</button>`:''}</div>
+    <dl class="mt-2 space-y-1">${pairs.map(([k,v])=>`<div class="grid gap-1 py-1 sm:grid-cols-[14rem_1fr]"><dt class="text-slate-600">${k}</dt><dd class="break-words">${v||'—'}</dd></div>`).join('')}</dl></section>`;
+  };
+  const contact = S.contacts.find(x => x.id === b.verifiedWith);
+  return block('Company',0,[['Legal name',esc(c.legalName)],['Trading name',esc(c.tradeName)],['Country',COUNTRIES[c.country].name],['Tax ID',esc(c.taxId)],['Category',esc(c.category)],['Address',esc([c.address,c.city,c.postal].filter(Boolean).join(', '))],['Website',c.website?`<a class="text-blue-700 underline" href="${/^https?:/i.test(c.website)?esc(c.website):'#'}" target="_blank" rel="noopener">${esc(c.website)}</a>`:''],['Estimated annual spend',c.spend?money(c.spend):''],['Why this supplier',esc(c.reason)]]) +
+    block('Contacts',1,S.contacts.length?S.contacts.map(x=>[esc(x.first+' '+x.last)+(x.primary?' '+badge('info','Primary'):''),`${esc(x.role)} · <a class="text-blue-700 underline" href="mailto:${esc(x.email)}">${esc(x.email)}</a> · <a class="text-blue-700 underline" href="tel:${esc(x.phone.replace(/\s/g,''))}">${esc(x.phone)}</a>`]):[['Contacts','No contacts yet']]) +
+    block('Bank and terms',2,[['Bank',esc(b.bankName)],['Account holder',esc(b.holder)+(holderMismatch()?' '+badge('warning','Differs from legal name'):'')],...(holderMismatch()?[['Reason for different holder',esc(b.holderReason)]]:[]),['Account number',mask(b.account)],['SWIFT/BIC',esc(b.swift.toUpperCase())],['Currency',b.currency],['Payment terms',b.terms],...(needsTermsReason()?[['Reason for terms',esc(b.termsReason)]]:[]),['Call-back check',b.verified&&contact&&b.verifiedOn?`Confirmed with ${esc(contact.first+' '+contact.last)} on ${fmtDate(parseDay(b.verifiedOn))}`:'Not done']]) +
+    block('Documents',3,docList().map(d=>{const f=S.docs[d.key];return [d.name, f?`<span class="inline-flex flex-wrap items-center gap-2">${esc(f.name)} · ${f.type} · ${size(f.size)} ${expiryText(f)} ${fileLinks(d,f)}</span>`:(d.req()?'Missing':'Not attached (optional)')];}));
+}
+const route = () => table('Approval route',['Step','Approver','Role','Why'], approvers().map((a,i)=>`<tr class="h-10"><td class="px-3">${i+1}</td><td class="px-3 font-medium">${a.name}</td><td class="px-3">${a.role}</td><td class="px-3">${a.why}</td></tr>`).join(''));
+function stepReview(){
+  return summary(true) + section('Approval route', route() + `<p class="text-slate-600">Assumed rule for this prototype: Finance also approves terms over 30 days or in advance, annual spend from 500.000.000 ₫, foreign currency, or a different account holder.</p>`) +
+    `<div><label class="flex min-h-6 items-start gap-2"><input type="checkbox" id="declare" data-bind="declare" class="mt-0.5 h-4 w-4 accent-blue-700" ${S.declare?'checked':''} aria-describedby="declare-err"><span>I have checked these details against the supplier's documents, and I have no personal interest in this supplier <span aria-hidden="true">*</span></span></label>${errP('declare')}</div>`;
+}
+
+/* ---------- Page ---------- */
+const crumbs = last => `<nav aria-label="Breadcrumb" class="text-xs text-slate-600"><a href="#suppliers" data-leave="Suppliers" class="underline">Suppliers</a> / ${last}</nav>`;
+function render(){
+  const active = document.activeElement?.id;
+  if (view === 'loading') { $('#app').innerHTML = `<div class="max-w-3xl space-y-4 p-6" aria-busy="true"><p role="status" class="sr-only">Loading the supplier request</p>${[40,64,100,100,80,100,60].map(w=>`<div class="h-8 animate-pulse rounded bg-slate-100" style="width:${w}%"></div>`).join('')}</div>`; return; }
+  if (view === 'error') { $('#app').innerHTML = `<div class="p-6">${crumbs('New supplier')}<div role="alert" class="mt-4 max-w-xl rounded-md border border-red-200 bg-red-50 p-4 text-red-800"><p class="font-medium">Couldn't load the supplier list and form options.</p><p class="mt-1">Nothing was lost. Check your connection and try again.</p><div class="mt-3 flex items-center gap-3"><button type="button" class="${btn}" data-act="retry">Retry</button><a href="#suppliers" data-leave="Suppliers" class="underline">Back to suppliers</a></div></div></div>`; return; }
+  if (view === 'record') return renderRecord();
+  const stepper = STEPS.map((n,i) => {
+    const cur = i===step, done = i<=reached && stepDone(i) && !cur, open = i<=reached;
+    return `<li class="flex items-center">${open?`<button type="button" data-act="go" data-step="${i}" ${cur?'aria-current="step"':''}`:'<span'} class="flex min-h-8 items-center gap-2 rounded px-2 ${cur?'bg-blue-50 font-semibold text-blue-800':'text-slate-600'}"><span class="flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs">${done?icon('check','h-3 w-3'):i+1}</span>${n}${done?'<span class="sr-only">, complete</span>':''}${open?'</button>':'</span>'}</li>`;
+  }).join('');
+  const last = step === STEPS.length-1;
+  $('#app').innerHTML = `
+  <header class="border-b border-slate-200 px-6 py-4">${crumbs('New supplier')}
+    <div class="mt-1 flex flex-wrap items-center gap-3"><h1 class="text-xl font-semibold">New supplier request</h1>${badge('neutral','Draft')}<button type="button" class="${btn} ml-auto" data-act="sample">${icon('file')}Fill sample data</button></div>
+    <ol aria-label="Steps" class="mt-3 flex flex-wrap gap-1">${stepper}</ol></header>
+  <form id="form" novalidate class="flex flex-1 flex-col">
+    <fieldset class="max-w-5xl flex-1 space-y-8 px-6 py-6" ${busy?'disabled':''}>
+      ${draftNote?`<div role="status" class="flex flex-wrap items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-3"><p>${draftNote}</p><button type="button" class="${btn}" data-act="discard">Discard draft</button></div>`:''}
+      <div role="alert">${serverError?`<p class="rounded-md bg-red-50 p-3 text-red-800">${serverError}</p>`:''}</div>
+      <div id="summary" role="status"></div>
+      <p class="text-slate-600">* Required</p>
+      ${[stepCompany,stepContacts,stepBank,stepDocs,stepReview][step]()}
+    </fieldset>
+    <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white px-6 py-3">
+      <span class="mr-auto text-slate-600">Step ${step+1} of ${STEPS.length}</span>
+      <span role="status" id="dirty" class="text-slate-600"></span>
+      <button type="button" class="${btn}" data-act="cancel">Cancel</button>
+      <button type="button" class="${btn}" data-act="draft">Save draft</button>
+      ${step?`<button type="button" class="${btn}" data-act="go" data-step="${step-1}">Back</button>`:''}
+      <button type="submit" class="${primary}" ${busy?'disabled':''}>${busy?'<span class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden="true"></span>':''}${last?'Submit for approval':'Continue'}</button>
+    </div>
+  </form>`;
+  patch(); showDirty();
+  if (active) document.getElementById(active)?.focus({preventScroll:true});
+}
+function patch(){
+  if (view !== 'wizard') return;
+  const errs = errorsFor(step), force = attempted.has(step);
+  document.querySelectorAll('[data-err]').forEach(p => {
+    const id = p.dataset.err, e = errs.find(x => x.id === id), show = e && (force || touched.has(id));
+    p.hidden = !show; p.innerHTML = show ? `<span class="inline-flex items-start gap-1">${icon('alert','mt-0.5 h-4 w-4')}${id.startsWith('file.')||id.startsWith('exp.')?esc(e.label)+': ':''}${esc(e.msg)}</span>` : '';
+    document.getElementById(id)?.setAttribute('aria-invalid', show ? 'true' : 'false');
+  });
+  const list = force ? (step === 4 ? allErrors() : errs) : [];
+  $('#summary').innerHTML = list.length >= 3 ? `<div class="rounded-md border border-red-200 bg-red-50 p-4 text-red-800"><p class="font-medium">${list.length} fields need attention</p><ul class="mt-2 list-disc pl-5">${list.map(e=>`<li><a href="#${e.id}" class="inline-flex min-h-6 items-center underline" data-act="jump" data-step="${e.step}" data-id="${e.id}">${esc(e.label)}: ${esc(e.msg)}</a></li>`).join('')}</ul></div>` : '';
+  const w = $('#nameWarn'), d = dupName();
+  if (w) w.textContent = d ? `Similar supplier exists: ${d.name} (${d.code}, ${d.status.toLowerCase()}). Check it is not the same company.` : '';
+  if ($('#spendText')) $('#spendText').textContent = Number(S.company.spend) > 0 ? money(S.company.spend) + ' a year' : 'A rough figure is enough.';
+  if ($('#holderBox')) $('#holderBox').hidden = !holderMismatch();
+}
+const showDirty = () => { const el = $('#dirty'); if (el) el.textContent = dirty ? '● Unsaved changes' : savedAt ? `Draft saved ${savedAt}` : ''; };
+const markDirty = () => { dirty = true; serverError = ''; showDirty(); };
+
+function renderRecord(){
+  const r = record, a = approvers()[0], withdrawn = r.status === 'Withdrawn';
+  $('#app').innerHTML = `<header class="border-b border-slate-200 px-6 py-4">${crumbs(r.id)}
+    <div class="mt-1 flex flex-wrap items-center gap-3"><h1 class="text-xl font-semibold">${r.id} · ${esc(S.company.legalName)}</h1>${badge('info','Pending approval')}
+      <div class="ml-auto flex gap-2"><button type="button" class="${primary}" data-act="new">${icon('plus')}New supplier request</button><button type="button" class="${btn}" data-act="withdraw">${icon('undo')}Withdraw request</button></div></div>
+    <dl class="mt-3 flex flex-wrap gap-x-8 gap-y-2">${[['Category',esc(S.company.category)],['Payment terms',S.bank.terms],['Currency',S.bank.currency],['Estimated annual spend',money(S.company.spend)]].map(([k,v])=>`<div><dt class="text-xs text-slate-600">${k}</dt><dd class="font-medium">${v}</dd></div>`).join('')}</dl>
+    <p class="mt-3">Waiting for <strong>${a.name}</strong> (${a.role}). You requested this, so another person must approve it.</p></header>
+    <div class="max-w-5xl space-y-8 px-6 py-6">${section('Approval route',route())}${summary(false)}
+    ${section('Activity',`<ul class="space-y-2">${r.log.map(l=>`<li><span class="text-slate-600">${fmtStamp(l.at)}</span> · ${l.text}</li>`).join('')}</ul>`)}</div>`;
+}
+
+/* ---------- Overlays ---------- */
+function ask(title, body, okText, cancelText, onOk){
+  const d = $('#confirm');
+  d.setAttribute('aria-label', title);
+  d.innerHTML = `<div class="p-5"><h2 class="text-base font-semibold">${title}</h2><p class="mt-2 text-slate-600">${body}</p><div class="mt-5 flex justify-end gap-3"><button type="button" class="${btn}" id="dNo" autofocus>${cancelText}</button><button type="button" class="${danger}" id="dYes">${okText}</button></div></div>`;
+  $('#dNo').onclick = () => d.close();
+  $('#dYes').onclick = () => { d.close(); onOk(); };
+  d.showModal();
+}
+function toast(msg){
+  $('#toast').innerHTML = `<p class="max-w-sm rounded-md border border-slate-200 bg-white px-4 py-3 shadow-lg">${esc(msg)}</p>`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').innerHTML = '', 4000);
+}
+function contactForm(id){
+  const d = $('#contactPanel'), x = S.contacts.find(c => c.id === id) || {first:'',last:'',role:'Sales',email:'',phone:'',primary:!S.contacts.length};
+  const f = (k,label,type='text',w='w-full') => `<div><label class="mb-1 block font-medium" for="c-${k}">${label} <span aria-hidden="true">*</span></label><input id="c-${k}" name="${k}" type="${type}" value="${esc(x[k])}" class="h-8 rounded border border-slate-300 px-2 ${w}" aria-required="true" aria-describedby="c-${k}-err"><p id="c-${k}-err" class="mt-1 text-red-700" hidden></p></div>`;
+  d.innerHTML = `<form novalidate class="flex h-full flex-col"><h2 id="panelTitle" class="border-b border-slate-200 px-5 py-4 text-base font-semibold">${id?'Edit contact':'Add contact'}</h2>
+    <div class="flex-1 space-y-5 overflow-y-auto p-5"><div id="c-sum" role="status"></div><div class="flex gap-3">${f('first','First name')}${f('last','Last name')}</div>
+    <div><label class="mb-1 block font-medium" for="c-role">Role</label><select id="c-role" name="role" class="h-8 w-56 rounded border border-slate-300 px-2">${['Sales','Accounting','Delivery','Director','Quality'].map(r=>`<option ${r===x.role?'selected':''}>${r}</option>`).join('')}</select></div>
+    ${f('email','Email','email')}${f('phone','Phone','tel','w-56')}
+    <label class="flex min-h-6 items-center gap-2"><input type="checkbox" name="primary" class="h-4 w-4 accent-blue-700" ${x.primary?'checked':''}>Primary contact (receives purchase orders)</label></div>
+    <div class="flex justify-end gap-3 border-t border-slate-200 px-5 py-3"><button type="button" class="${btn}" data-close>Cancel</button><button type="submit" class="${primary}">Save contact</button></div></form>`;
+  const form = d.querySelector('form'), el = k => form.elements.namedItem(k);
+  let changed = false, submitted = false;
+  const rules = {first:v=>v?'':'Enter the first name', last:v=>v?'':'Enter the last name', email:v=>/^\S+@\S+\.\S+$/.test(v)?'':'Enter an email like name@company.com', phone:v=>/^\+?[\d\s().-]{8,20}$/.test(v)?'':'Enter a phone number like +84 90 123 4567'};
+  const check = k => { const m = rules[k](el(k).value.trim()), p = d.querySelector(`#c-${k}-err`); p.textContent = m; p.hidden = !m; el(k).setAttribute('aria-invalid', !!m); return m; };
+  form.addEventListener('input', e => { changed = true; if (rules[e.target.name] && (submitted || e.target.getAttribute('aria-invalid')==='true')) check(e.target.name); });
+  form.addEventListener('focusout', e => { if (rules[e.target.name] && changed && !e.relatedTarget?.hasAttribute('data-close')) check(e.target.name); });
+  const close = () => changed ? ask('Discard this contact?','What you typed in this panel will be lost.','Discard','Keep editing',()=>d.close()) : d.close();
+  d.querySelector('[data-close]').onclick = close;
+  d.oncancel = e => { e.preventDefault(); close(); };
+  form.onsubmit = e => {
+    e.preventDefault(); submitted = true;
+    const bad = Object.keys(rules).filter(k => check(k));
+    d.querySelector('#c-sum').innerHTML = bad.length >= 3 ? `<p class="rounded-md bg-red-50 p-3 text-red-800">${bad.length} fields need attention</p>` : '';
+    if (bad.length) return el(bad[0]).focus();
+    const nx = {id:id||'c'+Date.now(), first:el('first').value.trim(), last:el('last').value.trim(), role:el('role').value, email:el('email').value.trim(), phone:el('phone').value.trim(), primary:el('primary').checked};
+    if (nx.primary) S.contacts.forEach(c => c.primary = false);
+    if (id) S.contacts[S.contacts.findIndex(c=>c.id===id)] = nx; else S.contacts.push(nx);
+    if (!S.contacts.some(c=>c.primary)) S.contacts[0].primary = true;
+    const old = id && x; if (old && (old.phone!==nx.phone) && S.bank.verifiedWith===id) S.bank.verified = false;
+    d.close(); markDirty(); render(); toast(`Contact ${nx.first} ${nx.last} saved`);
+  };
+  d.showModal(); el('first').focus();
+}
+
+/* ---------- Draft, navigation, submit ---------- */
+function saveDraft(){
+  const copy = structuredClone({...S, docs:{}});
+  copy.bank.account = copy.bank.account2 = ''; copy.bank.verified = false; copy.declare = false;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({data:copy, step, reached, at:Date.now(), files:Object.values(S.docs).map(f=>f.name)}));
+  } catch { serverError = "Couldn't save the draft in this browser. Your entries are still on screen."; return render(); }
+  const hasSecret = S.bank.account || Object.keys(S.docs).length;
+  savedAt = fmtTime(new Date()); dirty = !!hasSecret; showDirty();
+  toast(`Draft saved in this browser${hasSecret?'. Account number and files are not stored, so keep this tab open to keep them':''}`);
+}
+function loadDraft(){
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY));
+    if (!d) return;
+    S = d.data; step = d.step; reached = d.reached; savedAt = fmtTime(new Date(d.at));
+    draftNote = `Restored your draft from ${fmtStamp(new Date(d.at))}. Re-enter the account number and repeat the call-back tick.${d.files.length?' Attach again: '+esc(d.files.join(', '))+'.':''}`;
+  } catch { /* unreadable draft: start blank */ }
+}
+function reset(){ localStorage.removeItem(DRAFT_KEY); S = blank(); step = reached = 0; dirty = false; savedAt = draftNote = serverError = ''; touched = new Set(); attempted = new Set(); view = 'wizard'; record = null; render(); }
+function go(i){ step = +i; reached = Math.max(reached, step); render(); window.scrollTo(0,0); }
+function focusField(id){ const el = document.getElementById(id); if (el){ el.focus(); el.scrollIntoView({block:'center'}); } }
+function submitForm(){
+  if (busy) return;
+  const errs = step === 4 ? allErrors() : errorsFor(step);
+  attempted.add(step);
+  if (errs.length){
+    const first = errs[0];
+    if (first.step !== step){ attempted.add(first.step); step = first.step; render(); }
+    else patch();
+    return focusField(first.id);
+  }
+  if (step < 4) return go(step+1);
+  busy = true; serverError = ''; render();
+  setTimeout(() => {
+    busy = false;
+    if (failOnce){ failOnce = false; serverError = "Couldn't submit the request: the server did not respond. Everything you entered is still here. Try Submit for approval again."; render(); window.scrollTo(0,0); return; }
+    record = {id:`SR-${new Date().getFullYear()}-0147`, status:'Pending', log:[{at:new Date(), text:`${USER} submitted the request for approval`}]};
+    localStorage.removeItem(DRAFT_KEY); dirty = false; draftNote = ''; view = 'record'; render(); window.scrollTo(0,0);
+    toast(`Request ${record.id} submitted to ${approvers()[0].name}`);
+  }, 900);
+}
+function sample(){
+  const soon = new Date(Date.now()+45*864e5), later = new Date(Date.now()+320*864e5);
+  S = blank();
+  S.company = {country:'VN',legalName:'Công ty TNHH Cơ Điện Hải Phong',tradeName:'Hải Phong M&E',taxId:'0201987654',category:'Construction and maintenance',address:'27 Đường Lê Thánh Tông, Ngô Quyền',city:'Hải Phòng',postal:'180000',website:'https://example.com',spend:'780000000',reason:'Preventive maintenance of warehouse electrical systems. The current contractor cannot cover the northern sites.'};
+  S.contacts = [{id:'c1',first:'Vũ Thị',last:'Lan',role:'Sales',email:'lan.vu@example.com',phone:'+84 90 123 4567',primary:true},{id:'c2',first:'Bùi Đức',last:'Long',role:'Accounting',email:'long.bui@example.com',phone:'+84 91 765 4321',primary:false}];
+  Object.assign(S.bank,{bankName:'Vietcombank, Hai Phong branch',holder:'Công ty TNHH Cơ Điện Hải Phong',account:'0031000456789',account2:'0031000456789',terms:'Net 45',termsReason:'Matches the milestone invoicing in their quotation.',verifiedWith:'c2',verifiedOn:isoDay(new Date()),verified:true});
+  const make = (name, expiry) => { const blob = new Blob(['%PDF-1.4\n% Fictional sample file\n'],{type:'application/pdf'}); return {name, type:'PDF', size:240000+name.length*3100, url:URL.createObjectURL(blob), expiry}; };
+  S.docs = {reg:make('business-registration.pdf'),tax:make('tax-certificate.pdf'),bank:make('bank-letter.pdf'),coc:make('code-of-conduct-signed.pdf'),ins:make('liability-insurance.pdf',isoDay(soon)),safety:make('safety-certificate.pdf',isoDay(later))};
+  reached = 4; touched = new Set(); attempted = new Set(); draftNote = ''; markDirty(); render(); toast('Sample data filled in');
+}
+
+/* ---------- Events ---------- */
+$('#nav').innerHTML = [['cart','Purchase orders'],['building','Suppliers'],['file','Contracts']].map(([i,n])=>`<a href="#${n.toLowerCase().replace(' ','-')}" data-leave="${n}" ${n==='Suppliers'?'aria-current="page"':''} class="flex h-8 items-center gap-2 rounded px-2 ${n==='Suppliers'?'bg-slate-200 font-medium':'text-slate-700 hover:bg-slate-100'}">${icon(i)}${n}</a>`).join('');
+let pickKey = null;
+document.addEventListener('submit', e => { if (e.target.id === 'form'){ e.preventDefault(); submitForm(); } });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.bind){
+    const [g,k] = t.dataset.bind.split('.'), val = t.type === 'checkbox' ? t.checked : t.value;
+    if (k) S[g][k] = val; else S[g] = val;
+    if (['account','swift','holder','verifiedWith','verifiedOn'].includes(k) && S.bank.verified){ S.bank.verified = false; const c = document.getElementById('bank.verified'); if (c) c.checked = false; }
+    markDirty(); patch();
+  }
+  if (t.dataset.exp){ S.docs[t.dataset.exp].expiry = t.value; document.querySelector(`[data-exptext="${t.dataset.exp}"]`).innerHTML = expiryText(S.docs[t.dataset.exp]); markDirty(); patch(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'filePicker'){
+    const f = t.files[0]; if (!f) return;
+    const ext = f.name.split('.').pop().toLowerCase(), problem = !['pdf','jpg','jpeg','png'].includes(ext) ? 'is not a PDF, JPG or PNG' : f.size > MAX_MB*1048576 ? `is larger than ${MAX_MB} MB` : '';
+    if (problem){ $('#uploadError').textContent = `${f.name} ${problem}. Choose another file.`; t.value=''; return; }
+    S.docs[pickKey] = {name:f.name, type:ext.toUpperCase(), size:f.size, url:URL.createObjectURL(f), expiry:''};
+    touched.delete('exp.'+pickKey); markDirty(); render(); focusField('file.'+pickKey); toast(`${f.name} attached`);
+  }
+  if (t.dataset.bind === 'company.country'){ S.bank.currency = COUNTRIES[S.company.country].currency; render(); }
+  if (['company.category','bank.terms'].includes(t.dataset.bind)) render();
+});
+document.addEventListener('focusout', e => {
+  const t = e.target, id = t.dataset.bind || (t.dataset.exp && 'exp.'+t.dataset.exp);
+  if (!id || t.type === 'checkbox' || e.relatedTarget?.closest?.('[data-act="cancel"],[data-act="go"]')) return;
+  touched.add(id); setTimeout(patch, 0);
+});
+document.addEventListener('click', e => {
+  const leave = e.target.closest('[data-leave]');
+  if (leave){
+    e.preventDefault();
+    const done = () => { dirty = false; toast(`${leave.dataset.leave} is not part of this prototype`); };
+    if (dirty) ask('You have unsaved changes. Leave without saving?','This supplier request has changes that are not saved.','Leave page','Stay',()=>{reset(); done();}); else done();
+    return;
+  }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const {act, id, key} = a.dataset;
+  if (act === 'go') go(a.dataset.step);
+  else if (act === 'jump'){ e.preventDefault(); attempted.add(+a.dataset.step); if (+a.dataset.step !== step) go(a.dataset.step); focusField(id); }
+  else if (act === 'addContact') contactForm();
+  else if (act === 'editContact') contactForm(id);
+  else if (act === 'removeContact'){
+    const c = S.contacts.find(x=>x.id===id);
+    ask(`Remove contact ${esc(c.first+' '+c.last)}?`, S.bank.verifiedWith===id?'They are the contact on the call-back check, so you will need to repeat it.':'Their email and phone will be removed from this request.','Remove contact','Keep contact',()=>{
+      S.contacts = S.contacts.filter(x=>x.id!==id); if (S.bank.verifiedWith===id){ S.bank.verifiedWith=''; S.bank.verified=false; }
+      markDirty(); render(); focusField('addContact'); toast(`Contact ${c.first} ${c.last} removed`);
+    });
+  }
+  else if (act === 'pick'){ pickKey = key; const p = $('#filePicker'); p.value = ''; p.click(); }
+  else if (act === 'removeDoc'){
+    const f = S.docs[key];
+    ask(`Remove ${esc(f.name)}?`,'The file is taken off this request. You can attach it again.','Remove file','Keep file',()=>{ delete S.docs[key]; markDirty(); render(); focusField('file.'+key); toast(`${f.name} removed`); });
+  }
+  else if (act === 'draft') saveDraft();
+  else if (act === 'cancel'){ if (dirty) ask('You have unsaved changes. Leave without saving?','Your unsaved entries and any saved draft of this request will be discarded.','Discard request','Stay',reset); else reset(); }
+  else if (act === 'discard') ask('Discard the saved draft?','All entries in this draft will be deleted from this browser.','Discard draft','Keep draft',reset);
+  else if (act === 'sample'){ if (dirty) ask('Replace your entries with sample data?','Everything typed in this request will be overwritten.','Replace entries','Keep my entries',sample); else sample(); }
+  else if (act === 'retry') location.search = '';
+  else if (act === 'new') reset();
+  else if (act === 'withdraw') ask(`Withdraw request ${record.id}?`,`${approvers()[0].name} will no longer be able to approve it. It returns to draft so you can change it and submit again.`,'Withdraw request','Keep request',()=>{
+    const rid = record.id; view = 'wizard'; step = 4; reached = 4; S.declare = false; dirty = true; savedAt = ''; render(); window.scrollTo(0,0); toast(`Request ${rid} withdrawn and back in draft`);
+  });
+});
+window.addEventListener('beforeunload', e => { if (dirty){ e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- Start ---------- */
+const st = params.get('state');
+if (st === 'loading'){ view = 'loading'; render(); }
+else if (st === 'error'){ view = 'error'; render(); }
+else if (st === 'empty'){ render(); }
+else { view = 'loading'; render(); setTimeout(() => { view = 'wizard'; loadDraft(); render(); }, 350); }
+</script>
+</body>
+</html>

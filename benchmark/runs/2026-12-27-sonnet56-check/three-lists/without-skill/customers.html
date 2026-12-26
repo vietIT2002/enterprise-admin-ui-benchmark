@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customers</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-slate-50 text-slate-900 text-sm antialiased">
+<main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+
+  <header class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-semibold">Customers</h1>
+      <p id="summary" class="mt-1 text-slate-600" aria-live="polite"></p>
+    </div>
+    <button id="exportAll" type="button" class="btn">Export filtered (CSV)</button>
+  </header>
+
+  <form id="filters" role="search" aria-label="Filter customers" class="mb-3 rounded-lg border border-slate-200 bg-white p-3">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <label class="lg:col-span-2"><span class="lbl">Search</span>
+        <input id="q" type="search" placeholder="Name, contact, email or ID" autocomplete="off" class="field"></label>
+      <label><span class="lbl">Status</span><select id="status" class="field"><option value="">All statuses</option></select></label>
+      <label><span class="lbl">Segment</span><select id="segment" class="field"><option value="">All segments</option></select></label>
+      <label><span class="lbl">City</span><select id="city" class="field"><option value="">All cities</option></select></label>
+      <label><span class="lbl">Balance</span>
+        <select id="balance" class="field">
+          <option value="">Any balance</option>
+          <option value="due">Above $0</option>
+          <option value="high">$1,000 and above</option>
+          <option value="zero">$0</option>
+        </select></label>
+    </div>
+    <div id="chips" class="mt-3 flex flex-wrap items-center gap-2" hidden></div>
+  </form>
+
+  <section aria-label="Customer list" class="rounded-lg border border-slate-200 bg-white">
+    <div id="bulk" class="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-t-lg border-b border-indigo-200 bg-indigo-50 px-3 py-2" hidden>
+      <strong id="selCount" aria-live="polite"></strong>
+      <button id="selAll" type="button" class="font-medium text-indigo-700 underline"></button>
+      <button id="selClear" type="button" class="text-indigo-700 underline">Clear selection</button>
+      <div class="ml-auto flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2">Set status
+          <select id="bulkStatus" class="field !mt-0 !w-auto"><option value="">Choose…</option></select></label>
+        <button id="bulkExport" type="button" class="btn">Export selected</button>
+        <button id="bulkDelete" type="button" class="btn !border-red-300 !text-red-700 hover:!bg-red-50">Delete</button>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[900px] border-collapse text-left">
+        <caption class="sr-only">Customers. Column headers with buttons change the sort order.</caption>
+        <thead class="border-b border-slate-200 bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
+          <tr id="headRow"></tr>
+        </thead>
+        <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+
+    <div id="empty" class="px-4 py-12 text-center" hidden>
+      <p id="emptyText" class="font-medium"></p>
+      <button id="emptyClear" type="button" class="btn mt-3">Clear filters</button>
+    </div>
+
+    <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-3 py-2">
+      <div class="flex flex-wrap items-center gap-3 text-slate-600">
+        <span id="range"></span>
+        <label class="flex items-center gap-2">Rows per page
+          <select id="pageSize" class="field !mt-0 !w-auto"><option>10</option><option>25</option><option>50</option><option>100</option></select></label>
+      </div>
+      <nav id="pager" aria-label="Pagination" class="flex flex-wrap items-center gap-1"></nav>
+    </footer>
+  </section>
+</main>
+
+<div id="toast" class="fixed bottom-4 left-1/2 z-20 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-4 rounded-lg bg-slate-900 px-4 py-3 text-white shadow-lg" hidden>
+  <span id="toastText" role="status"></span>
+  <button id="undo" type="button" class="font-semibold text-indigo-300 underline">Undo</button>
+  <button id="toastClose" type="button" aria-label="Dismiss" class="text-slate-300">✕</button>
+</div>
+
+<dialog id="confirm" aria-labelledby="confirmTitle" class="m-auto w-[min(92vw,26rem)] rounded-lg p-5 shadow-xl backdrop:bg-slate-900/40">
+  <form method="dialog">
+    <h2 id="confirmTitle" class="text-base font-semibold"></h2>
+    <p id="confirmBody" class="mt-2 text-slate-600"></p>
+    <div class="mt-5 flex justify-end gap-2">
+      <button value="cancel" class="btn" autofocus>Cancel</button>
+      <button id="confirmOk" value="ok" class="btn !border-red-600 !bg-red-600 !text-white hover:!bg-red-700">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<style type="text/tailwindcss">
+  .btn { @apply rounded-md border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40; }
+  .field { @apply mt-1 block w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-slate-900; }
+  .lbl { @apply text-xs font-medium text-slate-600; }
+</style>
+
+<script src="customers.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const loaded = Array.isArray(window.CUSTOMERS);
+  let data = loaded ? window.CUSTOMERS.map(c => ({ ...c })) : [];
+
+  const STATUSES = ['Active', 'On hold', 'Inactive'];
+  const SEGMENTS = ['Retail', 'Wholesale', 'Services'];
+  const FILTERS = ['q', 'status', 'segment', 'city', 'balance'];
+  const COLUMNS = [
+    { key: 'name', label: 'Customer' },
+    { key: 'contact', label: 'Contact' },
+    { key: 'city', label: 'City' },
+    { key: 'segment', label: 'Segment' },
+    { key: 'status', label: 'Status' },
+    { key: 'orders', label: 'Orders', num: true },
+    { key: 'balance', label: 'Balance', num: true },
+    { key: 'createdAt', label: 'Created' }
+  ];
+  const BADGE = {
+    'Active': 'bg-green-100 text-green-800',
+    'On hold': 'bg-amber-100 text-amber-800',
+    'Inactive': 'bg-slate-200 text-slate-700'
+  };
+
+  const state = { sort: 'name', dir: 1, page: 1, size: 10 };
+  const selected = new Set();
+  let undoFn = null;
+
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const day = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+  const esc = v => String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const plural = n => `${n} ${n === 1 ? 'customer' : 'customers'}`;
+
+  function filtered() {
+    const q = $('q').value.trim().toLowerCase();
+    const status = $('status').value, segment = $('segment').value;
+    const city = $('city').value, bal = $('balance').value;
+    return data.filter(c =>
+      (!q || [c.name, c.contact, c.email, c.id].some(v => v.toLowerCase().includes(q))) &&
+      (!status || c.status === status) &&
+      (!segment || c.segment === segment) &&
+      (!city || c.city === city) &&
+      (!bal || (bal === 'due' ? c.balance > 0 : bal === 'high' ? c.balance >= 1000 : c.balance === 0))
+    ).sort((a, b) => {
+      const x = a[state.sort], y = b[state.sort];
+      const n = typeof x === 'number' ? x - y : collator.compare(x, y);
+      return n * state.dir || collator.compare(a.id, b.id);
+    });
+  }
+
+  const pageCount = list => Math.max(1, Math.ceil(list.length / state.size));
+  const pageRows = list => list.slice((state.page - 1) * state.size, state.page * state.size);
+
+  function renderHead() {
+    $('headRow').innerHTML =
+      '<th scope="col" class="w-10 px-3 py-2"><input id="checkPage" type="checkbox" class="h-4 w-4 align-middle" aria-label="Select all customers on this page"></th>' +
+      COLUMNS.map(col => `<th scope="col" data-col="${col.key}" class="px-3 py-2 ${col.num ? 'text-right' : ''}">
+        <button type="button" data-sort="${col.key}" class="font-semibold uppercase hover:text-slate-900">${col.label} <span aria-hidden="true"></span></button></th>`).join('');
+  }
+
+  function rowHtml(c) {
+    const on = selected.has(c.id);
+    return `<tr class="${on ? 'bg-indigo-50' : 'hover:bg-slate-50'}">
+      <td class="px-3 py-2"><input type="checkbox" data-id="${esc(c.id)}" class="h-4 w-4 align-middle" aria-label="Select ${esc(c.name)}" ${on ? 'checked' : ''}></td>
+      <th scope="row" class="px-3 py-2 font-medium">${esc(c.name)}<div class="text-xs font-normal text-slate-500">${esc(c.id)}</div></th>
+      <td class="px-3 py-2">${esc(c.contact)}<div class="text-xs"><a class="text-indigo-700 hover:underline" href="mailto:${esc(c.email)}">${esc(c.email)}</a></div></td>
+      <td class="px-3 py-2">${esc(c.city)}</td>
+      <td class="px-3 py-2">${esc(c.segment)}</td>
+      <td class="px-3 py-2"><span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${BADGE[c.status] || ''}">${esc(c.status)}</span></td>
+      <td class="px-3 py-2 text-right tabular-nums">${c.orders}</td>
+      <td class="px-3 py-2 text-right tabular-nums">${money.format(c.balance)}</td>
+      <td class="whitespace-nowrap px-3 py-2">${day.format(new Date(c.createdAt))}</td>
+    </tr>`;
+  }
+
+  // 1, current and its neighbours, last; null marks a gap
+  function pageNumbers(current, total) {
+    const keep = [...new Set([1, current - 1, current, current + 1, total])]
+      .filter(p => p >= 1 && p <= total).sort((a, b) => a - b);
+    return keep.flatMap((p, i) => i && p - keep[i - 1] > 1 ? [null, p] : [p]);
+  }
+
+  function renderPager(total) {
+    const btn = (label, page, { disabled = false, current = false, name = '' } = {}) =>
+      `<button type="button" data-page="${page}" data-name="${name || label}" class="btn min-w-[2.25rem] ${current ? '!border-indigo-600 !bg-indigo-600 !text-white' : ''}"
+        ${current ? 'aria-current="page"' : ''} ${disabled ? 'disabled' : ''}>${label}</button>`;
+    $('pager').innerHTML =
+      btn('Previous', state.page - 1, { disabled: state.page === 1 }) +
+      pageNumbers(state.page, total).map(p => p === null
+        ? '<span class="px-1 text-slate-400" aria-hidden="true">…</span>'
+        : btn(p, p, { current: p === state.page })).join('') +
+      btn('Next', state.page + 1, { disabled: state.page === total });
+  }
+
+  function renderChips() {
+    const active = FILTERS.filter(id => $(id).value.trim());
+    $('chips').hidden = !active.length;
+    $('chips').innerHTML = active.map(id => {
+      const el = $(id);
+      const text = id === 'q' ? `Search: “${el.value.trim()}”` : el.selectedOptions[0].textContent;
+      return `<button type="button" data-remove="${id}" aria-label="Remove filter ${esc(text)}" class="rounded-full bg-slate-100 px-3 py-1 text-xs hover:bg-slate-200">${esc(text)} ✕</button>`;
+    }).join('') + '<button type="button" data-remove="all" class="text-xs text-indigo-700 underline">Clear all</button>';
+  }
+
+  function render() {
+    const list = filtered();
+    state.page = Math.min(Math.max(1, state.page), pageCount(list));
+    const rows = pageRows(list);
+
+    $('rows').innerHTML = rows.map(rowHtml).join('');
+    $('empty').hidden = rows.length > 0;
+    $('emptyText').textContent = !loaded
+      ? 'Customer data could not be loaded. Check that customers.js is in the same folder as this page, then reload.'
+      : data.length ? 'No customers match these filters.' : 'There are no customers.';
+    $('emptyClear').hidden = !data.length;
+
+    const due = list.reduce((s, c) => s + Math.round(c.balance * 100), 0) / 100;
+    $('summary').textContent = `${list.length === data.length ? plural(data.length) : `${list.length} of ${plural(data.length)}`} · ${money.format(due)} total balance`;
+    $('exportAll').disabled = !list.length;
+
+    const start = (state.page - 1) * state.size;
+    $('range').textContent = list.length ? `${start + 1}–${start + rows.length} of ${list.length}` : '0 results';
+    renderPager(pageCount(list));
+    renderChips();
+
+    COLUMNS.forEach(col => {
+      const th = document.querySelector(`th[data-col="${col.key}"]`);
+      const on = state.sort === col.key;
+      if (on) th.setAttribute('aria-sort', state.dir === 1 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+      th.querySelector('span').textContent = on ? (state.dir === 1 ? '▲' : '▼') : '';
+    });
+
+    const onPage = rows.filter(c => selected.has(c.id)).length;
+    const head = $('checkPage');
+    head.checked = rows.length > 0 && onPage === rows.length;
+    head.indeterminate = onPage > 0 && onPage < rows.length;
+    head.disabled = !rows.length;
+
+    const matching = list.filter(c => selected.has(c.id)).length;
+    const hiddenCount = selected.size - matching;
+    $('bulk').hidden = !selected.size;
+    $('selCount').textContent = `${selected.size} selected` + (hiddenCount ? ` (${hiddenCount} not shown by current filters)` : '');
+    $('selAll').hidden = matching === list.length;
+    $('selAll').textContent = `Select all ${list.length} matching`;
+  }
+
+  function resetToFirstPage() { state.page = 1; render(); }
+
+  function clearFilters() {
+    FILTERS.forEach(id => { $(id).value = ''; });
+    resetToFirstPage();
+    $('q').focus();
+  }
+
+  function showToast(message, undo) {
+    undoFn = undo || null;
+    $('toastText').textContent = message;
+    $('undo').hidden = !undo;
+    $('toast').hidden = false;
+  }
+
+  function exportCsv(list, filename) {
+    const keys = ['id', 'name', 'contact', 'email', 'city', 'segment', 'status', 'orders', 'balance', 'createdAt'];
+    const cell = v => {
+      let s = String(v);
+      // stop spreadsheets from treating text as a formula
+      if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const csv = [keys.join(','), ...list.map(c => keys.map(k => cell(c[k])).join(','))].join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${plural(list.length)} to ${filename}`);
+  }
+
+  // setup
+  const addOptions = (id, values) => values.forEach(v => $(id).add(new Option(v, v)));
+  addOptions('status', STATUSES);
+  addOptions('segment', SEGMENTS);
+  addOptions('city', [...new Set(data.map(c => c.city))].sort(collator.compare));
+  addOptions('bulkStatus', STATUSES);
+  renderHead();
+
+  $('filters').addEventListener('submit', e => e.preventDefault());
+  $('q').addEventListener('input', resetToFirstPage);
+  FILTERS.slice(1).forEach(id => $(id).addEventListener('change', resetToFirstPage));
+  $('chips').addEventListener('click', e => {
+    const b = e.target.closest('[data-remove]');
+    if (!b) return;
+    if (b.dataset.remove === 'all') return clearFilters();
+    $(b.dataset.remove).value = '';
+    resetToFirstPage();
+    $(b.dataset.remove).focus();
+  });
+  $('emptyClear').addEventListener('click', clearFilters);
+
+  $('headRow').addEventListener('click', e => {
+    const b = e.target.closest('[data-sort]');
+    if (!b) return;
+    state.dir = state.sort === b.dataset.sort ? -state.dir : 1;
+    state.sort = b.dataset.sort;
+    resetToFirstPage();
+  });
+  $('checkPage').addEventListener('change', e => {
+    pageRows(filtered()).forEach(c => e.target.checked ? selected.add(c.id) : selected.delete(c.id));
+    render();
+  });
+  $('rows').addEventListener('change', e => {
+    const id = e.target.dataset.id;
+    if (!id) return;
+    e.target.checked ? selected.add(id) : selected.delete(id);
+    render();
+    const again = $('rows').querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (again) again.focus();
+  });
+
+  $('pageSize').addEventListener('change', e => { state.size = Number(e.target.value); resetToFirstPage(); });
+  $('pager').addEventListener('click', e => {
+    const b = e.target.closest('[data-page]');
+    if (!b) return;
+    state.page = Number(b.dataset.page);
+    render();
+    const again = $('pager').querySelector(`[data-name="${b.dataset.name}"]:not(:disabled)`)
+      || $('pager').querySelector('[aria-current="page"]');
+    again.focus();
+  });
+
+  $('selAll').addEventListener('click', () => { filtered().forEach(c => selected.add(c.id)); render(); });
+  $('selClear').addEventListener('click', () => { selected.clear(); render(); });
+
+  $('bulkStatus').addEventListener('change', e => {
+    const status = e.target.value;
+    e.target.value = '';
+    if (!status) return;
+    const changed = data.filter(c => selected.has(c.id) && c.status !== status);
+    if (!changed.length) return showToast(`Selected customers are already ${status}.`);
+    const before = changed.map(c => [c, c.status]);
+    changed.forEach(c => { c.status = status; });
+    render();
+    showToast(`${plural(changed.length)} set to ${status}.`, () => before.forEach(([c, s]) => { c.status = s; }));
+  });
+
+  $('bulkExport').addEventListener('click', () => exportCsv(data.filter(c => selected.has(c.id)), 'customers-selected.csv'));
+  $('exportAll').addEventListener('click', () => exportCsv(filtered(), 'customers.csv'));
+
+  $('bulkDelete').addEventListener('click', () => {
+    const targets = data.filter(c => selected.has(c.id));
+    const owing = targets.filter(c => c.balance > 0);
+    const total = owing.reduce((s, c) => s + c.balance, 0);
+    const notShown = targets.length - filtered().filter(c => selected.has(c.id)).length;
+    $('confirmTitle').textContent = `Delete ${plural(targets.length)}?`;
+    $('confirmBody').textContent = [
+      targets.length === 1 ? targets[0].name : '',
+      notShown ? `${notShown} of them are not shown by the current filters.` : '',
+      owing.length ? `Customers with a balance: ${owing.length}, totalling ${money.format(total)}.` : ''
+    ].filter(Boolean).join(' ') || 'They will be removed from this list.';
+    $('confirm').returnValue = '';
+    $('confirm').showModal();
+  });
+  $('confirm').addEventListener('close', () => {
+    if ($('confirm').returnValue !== 'ok') return;
+    const removed = data.filter(c => selected.has(c.id));
+    const ids = new Set(removed.map(c => c.id));
+    data = data.filter(c => !ids.has(c.id));
+    selected.clear();
+    render();
+    showToast(`${plural(removed.length)} deleted.`, () => { data = data.concat(removed); });
+    $('undo').focus();
+  });
+
+  $('undo').addEventListener('click', () => {
+    if (!undoFn) return;
+    undoFn();
+    render();
+    showToast('Change undone.');
+  });
+  $('toastClose').addEventListener('click', () => { $('toast').hidden = true; });
+
+  render();
+})();
+</script>
+</body>
+</html>

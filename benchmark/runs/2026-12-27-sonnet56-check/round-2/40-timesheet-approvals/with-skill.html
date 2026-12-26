@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timesheet approvals · Harbourline Engineering</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  [hidden]{display:none !important}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  :focus-visible{outline:2px solid #1d4ed8;outline-offset:1px}
+  dialog{margin:auto;padding:0;color:#0f172a}
+  dialog::backdrop{background:rgb(15 23 42 / .4)}
+  dialog#drawer{margin:0 0 0 auto;height:100dvh;max-height:100dvh;width:min(760px,100vw);max-width:100vw}
+  #toast{position:fixed;inset:auto 16px 16px auto;margin:0;border:0}
+  th{font-weight:500}
+</style>
+</head>
+<body class="bg-slate-50 text-sm text-slate-900">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">Skip to timesheets</a>
+
+<header class="flex h-12 items-center gap-4 border-b border-slate-200 bg-white px-6">
+  <span class="font-semibold">Harbourline Engineering</span>
+  <nav aria-label="Main"><a href="?" aria-current="page" class="rounded bg-slate-100 px-3 py-1.5 font-medium">Timesheet approvals</a></nav>
+  <span class="ml-auto text-slate-600">Priya Natarajan · Team lead</span>
+</header>
+
+<main id="main" class="mx-auto max-w-[1440px] px-6 py-4">
+  <div class="flex flex-wrap items-center gap-3">
+    <h1 class="text-xl font-semibold">Team timesheets</h1>
+    <div class="flex items-center gap-1">
+      <button id="weekPrev" type="button" class="btn-icon" aria-label="Previous week" title="Previous week"></button>
+      <label class="sr-only" for="week">Week</label>
+      <select id="week" class="h-8 rounded border border-slate-300 bg-white px-2 font-medium"></select>
+      <button id="weekNext" type="button" class="btn-icon" aria-label="Next week" title="Next week"></button>
+    </div>
+    <div class="ml-auto flex gap-2">
+      <button id="export" type="button" class="btn"></button>
+      <button id="approveClean" type="button" class="btn-primary"></button>
+    </div>
+  </div>
+  <p id="summary" class="mt-1 text-slate-600"></p>
+
+  <div id="late" class="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900" hidden></div>
+
+  <section class="mt-3 rounded-md border border-slate-200 bg-white" aria-label="Timesheets">
+    <div id="tabs" class="flex flex-wrap gap-1 border-b border-slate-200 px-2 pt-1" role="group" aria-label="Filter by status"></div>
+
+    <div id="toolbar" class="flex min-h-[48px] flex-wrap items-center gap-2 px-3 py-2">
+      <label class="sr-only" for="q">Search by name</label>
+      <input id="q" type="search" placeholder="Search by name" class="h-8 w-56 rounded border border-slate-300 px-2">
+      <label class="sr-only" for="project">Project</label>
+      <select id="project" class="h-8 rounded border border-slate-300 bg-white px-2"></select>
+      <label class="sr-only" for="check">Checks</label>
+      <select id="check" class="h-8 rounded border border-slate-300 bg-white px-2">
+        <option value="">Any check result</option>
+        <option value="any">Needs a check</option>
+        <option value="clean">No checks</option>
+        <option value="ot">Overtime</option>
+        <option value="short">Under contracted hours</option>
+        <option value="weekend">Weekend work</option>
+        <option value="note">Has a note</option>
+        <option value="leave">Has leave</option>
+      </select>
+      <div id="chips" class="flex flex-wrap items-center gap-2"></div>
+    </div>
+
+    <div id="bulk" class="flex min-h-[48px] flex-wrap items-center gap-3 bg-blue-50 px-3 py-2" hidden></div>
+
+    <div class="overflow-x-auto border-t border-slate-200">
+      <table id="table" class="w-full whitespace-nowrap">
+        <caption class="sr-only">Team timesheets for the selected week, hours per day</caption>
+        <thead id="thead" class="border-b border-slate-200 bg-slate-50 text-slate-600"></thead>
+        <tbody id="tbody"></tbody>
+        <tfoot id="tfoot" class="border-t border-slate-200 bg-slate-50 font-medium"></tfoot>
+      </table>
+    </div>
+    <div id="pager" class="flex flex-wrap items-center gap-3 border-t border-slate-200 px-3 py-2"></div>
+  </section>
+  <p class="mt-2 text-xs text-slate-600">Checks flag overtime, a total (worked plus leave) under contracted hours, weekend work and notes. “Leave” is a full day of leave; “+L” is part of a day.</p>
+  <p id="live" class="sr-only" role="status"></p>
+</main>
+
+<dialog id="drawer" aria-labelledby="dTitle">
+  <div class="flex h-full flex-col bg-white">
+    <div class="flex items-start gap-3 border-b border-slate-200 px-5 py-3">
+      <div>
+        <h2 id="dTitle" tabindex="-1" class="text-xl font-semibold"></h2>
+        <p id="dSub" class="text-slate-600"></p>
+      </div>
+      <div class="ml-auto flex items-center gap-1">
+        <span id="dPos" class="mr-1 text-xs text-slate-600 tabular-nums"></span>
+        <button id="dPrev" type="button" class="btn-icon" aria-label="Previous timesheet" title="Previous timesheet"></button>
+        <button id="dNext" type="button" class="btn-icon" aria-label="Next timesheet" title="Next timesheet"></button>
+        <button id="dClose" type="button" class="btn-icon" aria-label="Close" title="Close"></button>
+      </div>
+    </div>
+    <div id="dBody" class="flex-1 overflow-y-auto px-5 py-4"></div>
+    <p id="dLive" class="px-5 text-emerald-800" role="status"></p>
+    <div id="dFoot" class="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3"></div>
+  </div>
+</dialog>
+
+<dialog id="confirm" class="w-[min(480px,calc(100vw-32px))] rounded-lg shadow-xl" aria-labelledby="cTitle">
+  <form id="cForm" class="p-5" novalidate>
+    <h2 id="cTitle" class="text-base font-semibold"></h2>
+    <div id="cBody" class="mt-2 space-y-2"></div>
+    <div id="cReasonWrap" class="mt-3">
+      <label for="cReason" class="block font-medium">Reason for returning *</label>
+      <textarea id="cReason" rows="3" class="mt-1 w-full rounded border border-slate-300 p-2" aria-describedby="cHelp cErr"></textarea>
+      <p id="cHelp" class="text-slate-600">The employee sees this and can correct and resubmit.</p>
+      <p id="cErr" class="text-red-700" role="alert"></p>
+    </div>
+    <p id="cFail" class="mt-3 text-red-700" role="alert"></p>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      <button id="cCancel" type="button" class="btn">Cancel</button>
+      <button id="cAlt" type="button" class="btn"></button>
+      <button id="cOk" type="submit"></button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" popover="manual" class="rounded-md bg-slate-900 px-4 py-3 text-sm text-white shadow-lg" ></div>
+
+<script>
+/* ---------- styles for repeated controls ---------- */
+const BTN = 'inline-flex h-8 items-center justify-center gap-1.5 rounded border px-3 text-sm font-medium aria-disabled:cursor-wait aria-disabled:opacity-70 ';
+const CLS = {
+  'btn': BTN + 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100',
+  'btn-primary': BTN + 'border-blue-700 bg-blue-700 text-white hover:bg-blue-800',
+  'btn-danger': BTN + 'border-slate-300 bg-white text-red-700 hover:bg-red-50',
+  'btn-icon': 'inline-flex size-8 items-center justify-center rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:text-slate-400'
+};
+const style = (root = document) => Object.entries(CLS).forEach(([k, v]) =>
+  root.querySelectorAll('.' + k).forEach(el => el.className = el.className.replace(new RegExp('(^| )' + k + '(?= |$)'), '$1' + v)));
+
+const ICONS = {
+  check: '<path d="M20 6 9 17l-5-5"/>', undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
+  down: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>', left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', alert: '<path d="M12 4 2 20h20zM12 10v4M12 17h.01"/>',
+  inbox: '<path d="M4 4h16v16H4zM4 14h5l1 3h4l1-3h5"/>', sort: '<path d="m7 14 5 5 5-5M7 10l5-5 5 5"/>'
+};
+const icon = (n, c = 'size-4') => `<svg class="${c} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- mock data ---------- */
+const PROJECTS = {
+  'HB-204':'Quay wall refurbishment', 'HB-219':'Slipway crane upgrade', 'HB-227':'Pumping station M&E',
+  'HB-231':'Tidal gate survey', 'INT-01':'Internal and training'
+};
+const PEOPLE = [
+  ['amara','Amara Okafor','Structural engineer',40], ['ben','Ben Whitlock','Site engineer',40],
+  ['chen','Chen Wei','CAD technician',40], ['dafydd','Dafydd Rees','Mechanical engineer',40],
+  ['elena','Elena Marchetti','Project engineer',32], ['femi','Femi Adeyemi','Graduate engineer',40],
+  ['grace','Grace Lindqvist','Electrical engineer',40], ['hamish','Hamish Doyle','Site supervisor',40],
+  ['ines','Inês Carvalho','Geotechnical engineer',40], ['jakub','Jakub Nowak','Surveyor',40],
+  ['kiran','Kiran Bhatt','Design engineer',40], ['liam','Liam O’Connor','Technician',40],
+  ['mei','Mei Tanaka','Document controller',32], ['noah','Noah Fraser','Apprentice technician',40]
+].map(([id,name,role,contract]) => ({id,name,role,contract,email: id + '@harbourline.example'}));
+const WEEKS = ['2026-12-07','2026-12-14'];
+const CURRENT = '2026-12-14';
+const E = (code, ...h) => ({code, h});
+const L = (type, ...h) => ({type, h});
+const F = [8,8,8,8,8,0,0];
+/* sheet: [status, submitted, overtime, entries, leave, note, extra] */
+const RAW = {
+  amara:['Submitted','2026-12-18T16:42',0,[E('HB-204',8,8,6,8,6,0,0),E('INT-01',0,0,2,0,2,0,0)]],
+  ben:['Submitted','2026-12-18T18:05',7,[E('HB-204',10,10,9.5,9.5,8,0,0)],[],'Concrete pour on the quay wall ran late Monday and Tuesday. Agreed with the site manager.'],
+  chen:['Submitted','2026-12-18T15:10',0,[E('HB-219',5,5,5,5,5,0,0),E('HB-227',3,3,3,3,3,0,0)]],
+  dafydd:['Submitted','2026-12-21T07:55',0,[E('HB-227',8,8,8,8,0,0,0)],[L('Annual leave',0,0,0,0,8,0,0)]],
+  elena:['Submitted','2026-12-18T14:20',0,[E('HB-231',8,8,8,8,0,0,0)]],
+  femi:['Submitted','2026-12-18T17:31',0,[E('HB-204',8,8,0,4,8,0,0),E('INT-01',0,0,0,4,0,0,0)],[L('Sick leave',0,0,4,0,0,0,0)],'Left at midday Wednesday, unwell.'],
+  grace:['Submitted','2026-12-18T16:00',0,[E('HB-227',8,8,8,8,8,0,0)]],
+  hamish:['Submitted','2026-12-21T06:48',9,[E('HB-204',9,9,9,9,8,0,0),E('HB-219',0,0,0,0,0,5,0)],[],'Saturday: crane load test, the only tide window that week.'],
+  ines:['Submitted','2026-12-18T16:58',0,[E('HB-231',6,8,8,8,8,0,0),E('HB-204',2,0,0,0,0,0,0)]],
+  jakub:['Returned','2026-12-18T12:14',0,[E('HB-231',8,8,8,8,8,0,0)],[],'',{by:'Priya Natarajan',at:'2026-12-18T17:40',reason:'Friday shows 8 h on the tidal gate survey but the site log has you in the office. Please check the project code.'}],
+  kiran:['Submitted','2026-12-18T17:12',0,[E('HB-219',8,8,8,8,4,0,0)],[],'Friday afternoon not booked, will confirm.'],
+  liam:['Not submitted',null,0,[E('HB-227',8,8,8,0,0,0,0)]],
+  mei:['Approved','2026-12-17T16:05',0,[E('INT-01',8,8,8,8,0,0,0)],[],'',{by:'Priya Natarajan',at:'2026-12-18T09:15'}],
+  noah:['Not submitted',null,0,[]]
+};
+const SHEETS = [];
+PEOPLE.forEach(p => {
+  const [status,submitted,ot,entries,leave = [],note = '',extra = null] = RAW[p.id];
+  SHEETS.push({key:p.id + '@' + CURRENT, week:CURRENT, p, status, submitted, ot, entries, leave, note, extra});
+  const days = p.contract / 8, h = [0,1,2,3,4,5,6].map(i => i < days ? 8 : 0);
+  const late = p.id === 'liam';
+  SHEETS.push({key:p.id + '@' + WEEKS[0], week:WEEKS[0], p, status: late ? 'Submitted' : 'Approved',
+    submitted: late ? '2026-12-15T09:20' : '2026-12-11T16:30', ot:0,
+    entries:[E(RAW[p.id][3][0]?.code || 'INT-01', ...h)], leave:[], note: late ? 'Sent late, I was on site without signal.' : '',
+    extra: late ? null : {by:'Priya Natarajan', at:'2026-12-14T09:05'}});
+});
+
+/* ---------- derived values ---------- */
+const sum = a => a.reduce((x,y) => x + y, 0);
+const byDay = list => [0,1,2,3,4,5,6].map(i => sum(list.map(e => e.h[i])));
+const worked = s => sum(byDay(s.entries));
+const leaveH = s => sum(byDay(s.leave));
+const total = s => worked(s) + leaveH(s);
+const hrs = n => n.toLocaleString('en-GB', {maximumFractionDigits:2, minimumFractionDigits:1});
+function checks(s) {
+  if (s.status === 'Not submitted') return [];
+  const out = [], w = byDay(s.entries), short = s.p.contract - total(s);
+  if (s.ot > 0) out.push(['ot', `Overtime ${hrs(s.ot)} h`]);
+  if (short > 0) out.push(['short', `${hrs(short)} h under`]);
+  if (w[5] + w[6] > 0) out.push(['weekend', 'Weekend']);
+  if (s.note) out.push(['note', 'Note']);
+  return out;
+}
+const day = (week, i) => { const d = new Date(week + 'T12:00:00'); d.setDate(d.getDate() + i); return d; };
+const fmt = (d, o) => new Intl.DateTimeFormat('en-GB', o).format(d);
+const dShort = d => fmt(d, {day:'numeric', month:'short'});
+const range = w => `${dShort(day(w,0))} – ${dShort(day(w,6))} ${day(w,6).getFullYear()}`;
+const stamp = iso => { const d = new Date(iso); return `${fmt(d,{day:'2-digit',month:'2-digit',year:'numeric'})} ${fmt(d,{hour:'2-digit',minute:'2-digit'})}`; };
+const TONE = {'Submitted':'bg-blue-50 text-blue-800','Approved':'bg-emerald-50 text-emerald-800','Returned':'bg-amber-50 text-amber-800','Not submitted':'bg-slate-100 text-slate-700'};
+const badge = s => `<span class="inline-flex h-6 items-center rounded-full px-2 text-xs font-medium ${TONE[s]}">${s}</span>`;
+
+/* ---------- state (mirrored in the URL) ---------- */
+const params = new URLSearchParams(location.search);
+const demo = params.get('state');
+const TABS = [['Submitted','To approve'],['Not submitted','Not submitted'],['Returned','Returned'],['Approved','Approved'],['all','All']];
+const S = {
+  week: WEEKS.includes(params.get('week')) ? params.get('week') : CURRENT,
+  tab: TABS.some(t => t[0] === params.get('tab')) ? params.get('tab') : 'Submitted',
+  q: params.get('q') || '', project: params.get('project') || '', check: params.get('check') || '',
+  sort: null, dir: 1, page: 1, size: 25,
+  sel: new Set(), phase: 'loading', open: null, drafts: {}
+};
+function syncUrl() {
+  const u = new URLSearchParams();
+  if (demo) u.set('state', demo);
+  if (S.week !== CURRENT) u.set('week', S.week);
+  if (S.tab !== 'Submitted') u.set('tab', S.tab);
+  ['q','project','check'].forEach(k => S[k] && u.set(k, S[k]));
+  try { history.replaceState(null, '', u.toString() ? '?' + u : location.pathname); } catch (e) {}
+}
+const weekSheets = () => demo === 'empty' ? [] : SHEETS.filter(s => s.week === S.week);
+function filtered(ignoreTab) {
+  return weekSheets().filter(s =>
+    (ignoreTab || S.tab === 'all' || s.status === S.tab) &&
+    s.p.name.toLowerCase().includes(S.q.trim().toLowerCase()) &&
+    (!S.project || s.entries.some(e => e.code === S.project)) &&
+    (!S.check || (S.check === 'any' ? checks(s).length : S.check === 'clean' ? s.status !== 'Not submitted' && !checks(s).length :
+      S.check === 'leave' ? leaveH(s) > 0 : checks(s).some(c => c[0] === S.check))));
+}
+const ORDER = {'Submitted':0,'Returned':2,'Not submitted':3,'Approved':4};
+const rank = s => ORDER[s.status] + (s.status === 'Submitted' && !checks(s).length ? 1 : 0);
+function rows() {
+  const key = {name:s => s.p.name, total, ot:s => s.ot, status:s => s.status}[S.sort];
+  return filtered().sort((a,b) => {
+    if (!key) return rank(a) - rank(b) || a.p.name.localeCompare(b.p.name);
+    const x = key(a), y = key(b);
+    return S.dir * (typeof x === 'string' ? x.localeCompare(y) : x - y) || a.p.name.localeCompare(b.p.name);
+  });
+}
+const selected = () => SHEETS.filter(s => S.sel.has(s.key) && s.status === 'Submitted');
+const cleanWaiting = () => weekSheets().filter(s => s.status === 'Submitted' && !checks(s).length);
+
+/* ---------- rendering ---------- */
+function keepFocus(fn) {
+  const a = document.activeElement, k = a?.dataset?.k, host = a?.closest('table,#bulk,#tabs,#chips,#pager,#late,#summary');
+  fn();
+  if (k && !a.isConnected) (document.querySelector(`[data-k="${CSS.escape(k)}"]`) || (host && host.querySelector('[data-k]:not(:disabled)')) || $('q')).focus();
+}
+function render() { keepFocus(draw); syncUrl(); }
+function draw() {
+  const ready = S.phase === 'ready', all = ready ? weekSheets() : [], list = ready ? rows() : [];
+  const count = t => all.filter(s => t === 'all' || s.status === t).length;
+  $('week').value = S.week;
+  $('weekPrev').disabled = S.week === WEEKS[0];
+  $('weekNext').disabled = S.week === WEEKS.at(-1);
+
+  $('summary').textContent = !ready ? '' : `${count('Submitted')} of ${all.length} waiting for you · ${count('Approved')} approved · ${count('Returned')} returned · ${count('Not submitted')} not submitted · ${hrs(sum(all.filter(s => s.status === 'Submitted').map(s => s.ot)))} h overtime to approve`;
+
+  const older = ready && demo !== 'empty' ? SHEETS.filter(s => s.week < S.week && s.status === 'Submitted') : [];
+  $('late').hidden = !older.length;
+  if (older.length) $('late').innerHTML = `${icon('alert')}<span>${older.length === 1 ? `${esc(older[0].p.name)}’s timesheet` : older.length + ' timesheets'} from ${range(older[0].week)} ${older.length === 1 ? 'is' : 'are'} still waiting for approval.</span><button type="button" data-act="older" data-k="older" class="font-medium underline">Show that week</button>`;
+
+  $('tabs').innerHTML = TABS.map(([v,l]) => `<button type="button" data-tab="${v}" data-k="tab-${v}" aria-pressed="${S.tab === v}" class="h-9 border-b-2 px-3 font-medium ${S.tab === v ? 'border-blue-700 text-blue-800' : 'border-transparent text-slate-600 hover:text-slate-900'}">${l} <span class="tabular-nums">${ready ? count(v) : ''}</span></button>`).join('');
+
+  const chips = [['q', S.q && `Name: ${S.q}`], ['project', S.project && `Project: ${S.project}`], ['check', S.check && $('check').querySelector(`[value="${S.check}"]`)?.text]].filter(c => c[1]);
+  $('chips').innerHTML = chips.map(([k,l]) => `<button type="button" data-chip="${k}" data-k="chip-${k}" aria-label="Remove filter ${esc(l)}" class="inline-flex h-6 items-center gap-1 rounded-full bg-slate-100 px-2 text-xs">${esc(l)}${icon('x','size-3')}</button>`).join('') + (chips.length ? '<button type="button" data-act="clear" data-k="clear" class="font-medium text-blue-700 underline">Clear all</button>' : '');
+
+  const sel = selected(), flagged = sel.filter(s => checks(s).length).length;
+  $('bulk').hidden = !sel.length;
+  $('toolbar').hidden = !!sel.length;
+  if (sel.length) $('bulk').innerHTML = `<span class="font-medium tabular-nums">${sel.length} selected · ${hrs(sum(sel.map(total)))} h · ${flagged} need${flagged === 1 ? 's' : ''} a check</span>
+    <button type="button" class="btn-primary" data-act="bulkApprove" data-k="bulkApprove">${icon('check')}Approve ${sel.length}</button>
+    <button type="button" class="btn-danger" data-act="bulkReturn" data-k="bulkReturn">${icon('undo')}Return</button>
+    <button type="button" class="btn" data-act="bulkExport" data-k="bulkExport">${icon('down')}Export</button>
+    <button type="button" class="ml-auto font-medium underline" data-act="deselect" data-k="deselect">Cancel selection</button>`;
+
+  const clean = ready ? cleanWaiting() : [];
+  $('approveClean').hidden = !clean.length || !!sel.length;
+  $('approveClean').innerHTML = `${icon('check')}Approve ${clean.length} with no checks`;
+
+  /* table */
+  const pages = Math.max(1, Math.ceil(list.length / S.size));
+  S.page = Math.min(S.page, pages);
+  const shown = list.slice((S.page - 1) * S.size, S.page * S.size);
+  const can = shown.filter(s => s.status === 'Submitted'), on = can.filter(s => S.sel.has(s.key)).length;
+  const th = (key, label, right) => `<th scope="col" class="px-3 ${right ? 'text-right' : 'text-left'}" ${S.sort === key ? `aria-sort="${S.dir > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-sort="${key}" data-k="sort-${key}" class="inline-flex h-10 items-center gap-1 ${right ? 'flex-row-reverse text-right' : ''}">${label}${icon('sort', 'size-3' + (S.sort === key ? ' text-blue-700' : ''))}</button></th>`;
+  $('thead').innerHTML = `<tr class="h-10"><th scope="col" class="w-10 px-3"><input id="selAll" data-k="selAll" type="checkbox" class="size-4 align-middle accent-blue-700" aria-label="Select all waiting timesheets on this page" ${can.length && on === can.length ? 'checked' : ''} ${can.length ? '' : 'disabled'}></th>
+    ${th('name','Employee')}
+    ${[0,1,2,3,4,5,6].map(i => `<th scope="col" class="px-2 text-right ${i > 4 ? 'bg-slate-100' : ''}">${fmt(day(S.week,i), {weekday:'short'})} ${day(S.week,i).getDate()}</th>`).join('')}
+    <th scope="col" class="px-3 text-right">Leave</th>${th('total','Total',1)}${th('ot','Overtime',1)}
+    <th scope="col" class="px-3 text-left">Checks</th>${th('status','Status')}<th scope="col" class="px-3"><span class="sr-only">Actions</span></th></tr>`;
+  if ($('selAll')) $('selAll').indeterminate = on > 0 && on < can.length;
+
+  const msg = (ic, title, text, action) => `<tr><td colspan="15" class="px-3 py-12 text-center whitespace-normal">${icon(ic,'mx-auto size-8 text-slate-500')}<p class="mt-2 font-medium">${title}</p><p class="text-slate-600">${text}</p><div class="mt-3">${action}</div></td></tr>`;
+  $('table').setAttribute('aria-busy', S.phase === 'loading');
+  let body;
+  if (S.phase === 'loading') body = Array.from({length:8}, () => `<tr class="h-10 border-b border-slate-100">${Array.from({length:15}, () => '<td class="px-2"><div class="h-3 animate-pulse rounded bg-slate-200"></div></td>').join('')}</tr>`).join('');
+  else if (S.phase === 'error') body = `<tr><td colspan="15" role="alert" class="px-3 py-12 text-center">${icon('alert','mx-auto size-8 text-slate-500')}<p class="mt-2 font-medium">Couldn’t load timesheets</p><p class="text-slate-600">Nothing has been approved or changed.</p><button type="button" class="btn mt-3" data-act="retry" data-k="retry">Retry</button></td></tr>`;
+  else if (!all.length) body = msg('inbox', 'No timesheets for this week yet', 'Your team’s timesheets appear here once the week is opened.', '<button type="button" class="btn" data-act="older" data-k="older2">Show the previous week</button>');
+  else if (!list.length) {
+    body = chips.length ? msg('search', 'No timesheets match these filters', 'Try another tab or remove a filter.', '<button type="button" class="btn" data-act="clear" data-k="clear2">Clear filters</button>')
+      : msg('inbox', S.tab === 'Submitted' ? 'Nothing waiting for you this week' : 'No timesheets in this view', S.tab === 'Submitted' ? `${count('Not submitted')} not submitted, ${count('Returned')} returned for correction.` : '', '<button type="button" class="btn" data-act="showAll" data-k="showAll">Show all timesheets</button>');
+  } else body = shown.map(rowHtml).join('');
+  $('tbody').innerHTML = body;
+
+  const dayTotals = [0,1,2,3,4,5,6].map(i => sum(list.map(s => byDay(s.entries)[i])));
+  $('tfoot').innerHTML = list.length ? `<tr class="h-10"><td></td><th scope="row" class="px-3 text-left">Total (${list.length} shown)</th>${dayTotals.map(n => `<td class="px-2 text-right tabular-nums">${n ? hrs(n) : '–'}</td>`).join('')}
+    <td class="px-3 text-right tabular-nums">${hrs(sum(list.map(leaveH)))}</td><td class="px-3 text-right tabular-nums">${hrs(sum(list.map(total)))}</td><td class="px-3 text-right tabular-nums">${hrs(sum(list.map(s => s.ot)))}</td><td colspan="3"></td></tr>` : '';
+
+  $('pager').hidden = !list.length;
+  $('pager').innerHTML = `<span class="tabular-nums">${(S.page - 1) * S.size + 1}–${(S.page - 1) * S.size + shown.length} of ${list.length}</span>
+    <label class="ml-auto flex items-center gap-2">Rows per page <select id="size" data-k="size" class="h-8 rounded border border-slate-300 bg-white px-2">${[25,50,100].map(n => `<option ${n === S.size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <button type="button" class="btn disabled:text-slate-400" data-act="prevPage" data-k="prevPage" ${S.page === 1 ? 'disabled' : ''}>Previous</button>
+    <button type="button" class="btn disabled:text-slate-400" data-act="nextPage" data-k="nextPage" ${S.page === pages ? 'disabled' : ''}>Next</button>`;
+  style($('main'));
+}
+function rowHtml(s) {
+  const n = esc(s.p.name), w = byDay(s.entries), lv = byDay(s.leave), waiting = s.status === 'Submitted', none = s.status === 'Not submitted';
+  const cell = i => {
+    let t = w[i] ? hrs(w[i]) : lv[i] ? 'Leave' : '–';
+    if (w[i] && lv[i]) t += ' +L';
+    return `<td class="px-2 text-right tabular-nums ${i > 4 ? 'bg-slate-50' : ''} ${w[i] && !none ? '' : 'text-slate-600'}" ${lv[i] ? `title="${hrs(lv[i])} h leave"` : ''}>${t}</td>`;
+  };
+  const c = checks(s);
+  const action = waiting ? `<button type="button" class="btn" data-approve="${s.key}" data-k="a-${s.key}" aria-label="Approve ${n}’s timesheet">Approve</button>`
+    : none ? `<a class="btn" data-k="m-${s.key}" href="mailto:${s.p.email}?subject=${encodeURIComponent('Timesheet for ' + range(s.week))}" aria-label="Email ${n} about the missing timesheet">${icon('mail')}Email</a>` : '';
+  return `<tr class="h-10 border-b border-slate-100 ${S.sel.has(s.key) ? 'bg-blue-50' : 'hover:bg-slate-50'}">
+    <td class="px-3">${waiting ? `<input type="checkbox" class="size-4 align-middle accent-blue-700" data-sel="${s.key}" data-k="c-${s.key}" aria-label="Select ${n}’s timesheet" ${S.sel.has(s.key) ? 'checked' : ''}>` : ''}</td>
+    <th scope="row" class="px-3 text-left"><button type="button" class="h-8 font-medium text-blue-700 hover:underline" data-open="${s.key}" data-k="o-${s.key}">${n}</button></th>
+    ${[0,1,2,3,4,5,6].map(cell).join('')}
+    <td class="px-3 text-right tabular-nums">${leaveH(s) ? hrs(leaveH(s)) : '–'}</td>
+    <td class="px-3 text-right font-medium tabular-nums">${hrs(total(s))}</td>
+    <td class="px-3 text-right tabular-nums ${s.ot ? 'font-semibold text-amber-800' : 'text-slate-600'}">${s.ot ? hrs(s.ot) : '–'}</td>
+    <td class="px-3">${none ? `<span class="text-slate-600">${total(s) ? 'Draft hours only' : 'No hours entered'}</span>` : c.length ? `<span class="text-amber-800">${c.map(x => x[1]).join(' · ')}</span>` : '<span class="text-slate-600">None</span>'}</td>
+    <td class="px-3">${badge(s.status)}</td>
+    <td class="py-1 pr-3 text-right">${action}</td></tr>`;
+}
+
+/* ---------- review panel ---------- */
+let order = [];
+function openSheet(key) {
+  if (!$('drawer').open) { order = rows().map(s => s.key); if (!order.includes(key)) order = [key]; }
+  S.open = key;
+  $('dLive').textContent = '';
+  drawSheet();
+  if (!$('drawer').open) $('drawer').showModal();
+  $('dTitle').focus();
+}
+function drawSheet() {
+  const s = SHEETS.find(x => x.key === S.open), i = order.indexOf(s.key), w = byDay(s.entries), t = byDay([...s.entries, ...s.leave]);
+  $('dTitle').textContent = s.p.name;
+  $('dSub').textContent = `${s.p.role} · ${range(s.week)} · contracted ${s.p.contract} h`;
+  $('dPos').textContent = `${i + 1} of ${order.length}`;
+  $('dPrev').disabled = i <= 0;
+  $('dNext').disabled = i >= order.length - 1;
+  const num = (n, strong) => `<td class="px-2 text-right tabular-nums ${strong ? 'font-medium' : ''}">${n ? hrs(n) : '–'}</td>`;
+  const line = (label, h, title) => `<tr class="h-10 border-b border-slate-100"><th scope="row" class="px-2 text-left font-normal" ${title ? `title="${esc(title)}"` : ''}>${esc(label)}</th>${h.map(n => num(n)).join('')}${num(sum(h), 1)}</tr>`;
+  const c = checks(s);
+  const events = [];
+  if (s.submitted) events.push([s.submitted, `${s.p.name} submitted the timesheet`]);
+  if (s.status === 'Returned') events.push([s.extra.at, `${s.extra.by} returned it: ${s.extra.reason}`]);
+  if (s.status === 'Approved') events.push([s.extra.at, `${s.extra.by} approved it`]);
+  const prev = SHEETS.find(x => x.p === s.p && x.week < s.week);
+  $('dBody').innerHTML = `
+    <div class="flex flex-wrap items-center gap-2">${badge(s.status)}
+      <span class="text-slate-600">${s.submitted ? 'Submitted ' + stamp(s.submitted) : 'Not submitted yet. The hours below are a draft.'}</span></div>
+    ${s.status === 'Returned' ? `<p class="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900">Returned by ${s.extra.by}: ${esc(s.extra.reason)}</p>` : ''}
+    ${c.length ? `<p class="mt-3 flex items-center gap-2 text-amber-800">${icon('alert')}<span><span class="font-medium">Check before approving:</span> ${c.map(x => x[1]).join(' · ')}</span></p>` : ''}
+    ${s.note ? `<h3 class="mt-4 font-semibold">Note from ${esc(s.p.name.split(' ')[0])}</h3><p class="mt-1 rounded-md border border-slate-200 bg-slate-50 p-3">${esc(s.note)}</p>` : ''}
+    <dl class="mt-4 grid grid-cols-4 gap-3">${[['Worked',worked(s)],['Leave',leaveH(s)],['Total',total(s)],['Overtime',s.ot]].map(([l,v]) => `<div><dt class="text-xs text-slate-600">${l}</dt><dd class="text-xl font-semibold tabular-nums">${hrs(v)} h</dd></div>`).join('')}</dl>
+    ${prev ? `<p class="mt-1 text-xs text-slate-600">Previous week: ${hrs(total(prev))} h total, ${hrs(prev.ot)} h overtime.</p>` : ''}
+    <h3 class="mt-4 font-semibold">Hours by project</h3>
+    <div class="mt-1 overflow-x-auto rounded-md border border-slate-200"><table class="w-full whitespace-nowrap">
+      <caption class="sr-only">Daily hours by project for ${esc(s.p.name)}</caption>
+      <thead class="bg-slate-50 text-slate-600"><tr class="h-10"><th scope="col" class="px-2 text-left">Project</th>${t.map((_,d) => `<th scope="col" class="px-2 text-right">${fmt(day(s.week,d),{weekday:'short'})} ${day(s.week,d).getDate()}</th>`).join('')}<th scope="col" class="px-2 text-right">Total</th></tr></thead>
+      <tbody>${s.entries.map(e => line(`${e.code} ${PROJECTS[e.code]}`, e.h)).join('')}${s.leave.map(l => line(l.type, l.h)).join('')}
+        ${s.entries.length + s.leave.length ? '' : '<tr><td colspan="9" class="p-4 text-center text-slate-600">No hours entered yet.</td></tr>'}</tbody>
+      <tfoot class="bg-slate-50"><tr class="h-10"><th scope="row" class="px-2 text-left">Daily total</th>${t.map(n => num(n,1)).join('')}${num(sum(t),1)}</tr></tfoot></table></div>
+    <h3 class="mt-5 font-semibold">History</h3>
+    ${events.length ? `<ul class="mt-1 space-y-1">${events.map(([at,text]) => `<li><span class="mr-2 text-xs tabular-nums text-slate-600">${stamp(at)}</span>${esc(text)}</li>`).join('')}</ul>` : '<p class="mt-1 text-slate-600">No activity yet.</p>'}`;
+  $('dFoot').innerHTML = s.status === 'Submitted'
+    ? `<span class="mr-auto text-slate-600">Waiting since ${dShort(new Date(s.submitted))}</span><button type="button" class="btn-danger" data-return="${s.key}">${icon('undo')}Return</button><button type="button" class="btn-primary" data-approve="${s.key}">${icon('check')}Approve</button>`
+    : `<span class="mr-auto text-slate-600">${s.status === 'Approved' ? `Approved by ${s.extra.by} on ${stamp(s.extra.at)}` : s.status === 'Returned' ? `Waiting for ${esc(s.p.name)} to correct and resubmit` : `Waiting for ${esc(s.p.name)} to submit`}</span>${s.status === 'Approved' ? '' : `<a class="btn" href="mailto:${s.p.email}?subject=${encodeURIComponent('Timesheet for ' + range(s.week))}">${icon('mail')}Email ${esc(s.p.name.split(' ')[0])}</a>`}`;
+  style($('drawer'));
+}
+const step = d => { const k = order[order.indexOf(S.open) + d]; if (k) { S.open = k; $('dLive').textContent = ''; drawSheet(); if (document.activeElement === document.body || document.activeElement?.disabled) $('dTitle').focus(); $('dBody').scrollTop = 0; } };
+
+/* ---------- approve / return ---------- */
+let pending = null, busy = false;
+function ask(kind, list) {
+  if (!list.length) return;
+  const one = list.length === 1, s = list[0], flagged = list.filter(x => checks(x).length), ret = kind === 'return';
+  const draftKey = list.map(x => x.key).join();
+  pending = {kind, list, draftKey};
+  $('cTitle').textContent = `${ret ? 'Return' : 'Approve'} ${one ? `${s.p.name}’s timesheet` : `${list.length} timesheets`}?`;
+  $('cBody').innerHTML = `<p>${one ? `Week ${range(s.week)}` : `${list.length} people · week ${range(s.week)}`} · <span class="font-medium tabular-nums">${hrs(sum(list.map(total)))} h total, ${hrs(sum(list.map(x => x.ot)))} h overtime</span></p>
+    ${!ret && flagged.length ? `<div class="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900"><p class="font-medium">${flagged.length} ${flagged.length === 1 ? 'has' : 'have'} checks</p><ul class="max-h-40 overflow-y-auto">${flagged.map(x => `<li>${esc(x.p.name)}: ${checks(x).map(c => c[1]).join(', ')}</li>`).join('')}</ul></div>` : ''}
+    ${ret ? '' : '<p class="text-slate-600">Approved timesheets can’t be changed from this screen.</p>'}
+    ${ret && !one ? `<p class="text-slate-600">The same reason goes to: ${list.map(x => esc(x.p.name)).join(', ')}.</p>` : ''}`;
+  $('cReasonWrap').hidden = !ret;
+  $('cReason').value = S.drafts[draftKey] || '';
+  $('cErr').textContent = $('cFail').textContent = '';
+  $('cReason').removeAttribute('aria-invalid');
+  const rest = list.length - flagged.length;
+  $('cAlt').hidden = ret || !flagged.length || !rest;
+  $('cAlt').textContent = `Approve only the ${rest} without checks`;
+  $('cOk').className = ret ? CLS['btn'].replace('text-slate-900', 'text-red-700') : CLS['btn-primary'];
+  $('cOk').innerHTML = ret ? `Return ${one ? 'timesheet' : list.length + ' timesheets'}` : `Approve ${one ? 'timesheet' : list.length + ' timesheets'}`;
+  $('confirm').showModal();
+  (ret ? $('cReason') : $('cCancel')).focus();
+}
+function submit(list) {
+  if (busy) return;
+  const ret = pending.kind === 'return', reason = $('cReason').value.trim();
+  if (ret && !reason) { $('cErr').textContent = 'Enter a reason so they know what to fix.'; $('cReason').setAttribute('aria-invalid','true'); $('cReason').focus(); return; }
+  busy = true;
+  const label = $('cOk').innerHTML;
+  [$('cOk'), $('cAlt'), $('cCancel')].forEach(b => b.setAttribute('aria-disabled','true'));
+  $('cOk').innerHTML = `<span class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true"></span>${ret ? 'Returning' : 'Approving'}`;
+  setTimeout(() => {
+    busy = false;
+    [$('cOk'), $('cAlt'), $('cCancel')].forEach(b => b.removeAttribute('aria-disabled'));
+    $('cOk').innerHTML = label;
+    if (demo === 'savefail') { $('cFail').textContent = 'Couldn’t save. Nothing changed and your text is kept. Try again.'; return; }
+    const at = new Date('2026-12-21T09:00:00').toISOString();
+    list.forEach(s => { s.status = ret ? 'Returned' : 'Approved'; s.extra = {by:'Priya Natarajan', at, reason}; S.sel.delete(s.key); });
+    delete S.drafts[pending.draftKey];
+    const who = list.length === 1 ? `${list[0].p.name}’s timesheet` : `${list.length} timesheets`;
+    const text = `${who} ${ret ? 'returned' : 'approved'}`;
+    $('confirm').close();
+    render();
+    if ($('drawer').open) {
+      const from = order.indexOf(S.open);
+      const next = [...order.slice(from + 1), ...order.slice(0, from)].find(k => SHEETS.find(x => x.key === k).status === 'Submitted');
+      if (next) S.open = next;
+      drawSheet(); $('dBody').scrollTop = 0; $('dTitle').focus();
+      $('dLive').textContent = next ? `${text}. Now showing the next one waiting.` : `${text}. Nothing else is waiting in this list.`;
+    } else {
+      if (!document.activeElement?.offsetParent) $('main').querySelector('[data-tab][aria-pressed="true"]').focus();
+      toast(text);
+    }
+  }, 600);
+}
+let toastTimer;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = $('live').textContent = text;
+  t.showPopover?.();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidePopover?.(), 4000);
+}
+function exportCsv(list) {
+  if (!list.length) return toast('Nothing to export in this view');
+  const q = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g,'""')}"`; };
+  const head = ['Employee','Week starting','Status','Line',...['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],'Line total','Sheet total','Overtime','Note'];
+  const lines = list.flatMap(s => {
+    const items = [...s.entries.map(e => [`${e.code} ${PROJECTS[e.code]}`, e.h]), ...s.leave.map(l => [l.type, l.h])];
+    return (items.length ? items : [['', [0,0,0,0,0,0,0]]]).map(([n,h]) => [s.p.name, s.week, s.status, n, ...h, sum(h), total(s), s.ot, s.note]);
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...lines].map(r => r.map(q).join(',')).join('\r\n')], {type:'text/csv'}));
+  a.download = `timesheets-${list[0].week}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(`Exported ${list.length} timesheet${list.length === 1 ? '' : 's'}`);
+}
+
+/* ---------- events ---------- */
+const reset = () => { S.sel.clear(); S.page = 1; };
+function setWeek(w) { S.week = w; reset(); render(); }
+const announce = () => { const n = selected().length; $('live').textContent = n ? `${n} selected` : 'Selection cleared'; };
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.tab) { S.tab = d.tab; reset(); render(); }
+  else if (d.sort) { if (S.sort !== d.sort) { S.sort = d.sort; S.dir = 1; } else if (S.dir === 1) S.dir = -1; else S.sort = null; reset(); render(); }
+  else if (d.chip) { S[d.chip] = ''; $(d.chip).value = ''; reset(); render(); }
+  else if (d.open) openSheet(d.open);
+  else if (d.approve) ask('approve', [SHEETS.find(s => s.key === d.approve)]);
+  else if (d.return) ask('return', [SHEETS.find(s => s.key === d.return)]);
+  else if (d.act) ({
+    older: () => { const old = SHEETS.some(s => s.week < S.week && s.status === 'Submitted'); S.tab = old ? 'Submitted' : 'all'; setWeek(WEEKS[0]); },
+    clear: () => { S.q = S.project = S.check = ''; $('q').value = $('project').value = $('check').value = ''; reset(); render(); $('q').focus(); },
+    showAll: () => { S.tab = 'all'; reset(); render(); },
+    bulkApprove: () => ask('approve', selected()),
+    bulkReturn: () => ask('return', selected()),
+    bulkExport: () => exportCsv(selected()),
+    deselect: () => { S.sel.clear(); render(); announce(); $('selAll').focus(); },
+    prevPage: () => { S.page--; S.sel.clear(); render(); },
+    nextPage: () => { S.page++; S.sel.clear(); render(); },
+    retry: () => load(false)
+  })[d.act]?.();
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.sel) { t.checked ? S.sel.add(t.dataset.sel) : S.sel.delete(t.dataset.sel); render(); announce(); }
+  else if (t.id === 'selAll') { $('tbody').querySelectorAll('[data-sel]').forEach(c => t.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); render(); announce(); }
+  else if (t.id === 'size') { S.size = +t.value; reset(); render(); }
+  else if (t.id === 'week') setWeek(t.value);
+  else if (t.id === 'project' || t.id === 'check') { S[t.id] = t.value; reset(); render(); }
+});
+$('q').addEventListener('input', e => { S.q = e.target.value; reset(); render(); });
+$('weekPrev').onclick = () => { setWeek(WEEKS[WEEKS.indexOf(S.week) - 1]); if ($('weekPrev').disabled) $('week').focus(); };
+$('weekNext').onclick = () => { setWeek(WEEKS[WEEKS.indexOf(S.week) + 1]); if ($('weekNext').disabled) $('week').focus(); };
+$('approveClean').onclick = () => ask('approve', cleanWaiting());
+$('export').onclick = () => exportCsv(S.phase === 'ready' ? rows() : []);
+$('dPrev').onclick = () => step(-1);
+$('dNext').onclick = () => step(1);
+$('dClose').onclick = () => $('drawer').close();
+$('drawer').addEventListener('close', () => (document.querySelector(`[data-k="o-${CSS.escape(S.open)}"]`) || $('main').querySelector('[data-tab][aria-pressed="true"]')).focus());
+$('cForm').addEventListener('submit', e => { e.preventDefault(); submit(pending.list); });
+$('cAlt').onclick = () => submit(pending.list.filter(s => !checks(s).length));
+$('cCancel').onclick = () => { if (!busy) $('confirm').close(); };
+$('confirm').addEventListener('cancel', e => { if (busy) e.preventDefault(); });
+$('cReason').addEventListener('input', e => { S.drafts[pending.draftKey] = e.target.value; $('cErr').textContent = ''; e.target.removeAttribute('aria-invalid'); });
+window.addEventListener('beforeunload', e => { if (Object.values(S.drafts).some(v => v.trim())) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- start ---------- */
+$('week').innerHTML = [...WEEKS].reverse().map(w => `<option value="${w}">${range(w)}</option>`).join('');
+$('project').innerHTML = '<option value="">All projects</option>' + Object.entries(PROJECTS).map(([c,n]) => `<option value="${c}">${c} ${n}</option>`).join('');
+$('q').value = S.q; $('project').value = S.project; $('check').value = S.check;
+$('weekPrev').innerHTML = $('dPrev').innerHTML = icon('left');
+$('weekNext').innerHTML = $('dNext').innerHTML = icon('right');
+$('dClose').innerHTML = icon('x');
+$('export').innerHTML = icon('down') + 'Export CSV';
+style();
+function load(first) {
+  S.phase = 'loading'; render();
+  if (demo === 'loading') return;
+  setTimeout(() => { S.phase = demo === 'error' && first ? 'error' : 'ready'; render(); }, 400);
+}
+load(true);
+</script>
+</body>
+</html>
