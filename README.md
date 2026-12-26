@@ -10,6 +10,8 @@ Start with [benchmark/REPORT.md](benchmark/REPORT.md) for the results and their 
 
 A smaller blind check on Claude Sonnet 5.6, seven screens built once with and once without the skill, is in [2026-12-27-sonnet56-check](benchmark/runs/2026-12-27-sonnet56-check/README.md). It also compares three list pages that separate agents built.
 
+**Watch the video** (5 minutes, English, with subtitles): <https://vietit2002.github.io/enterprise-admin-ui-benchmark/video/>. It shows what is in the skill, how to install it and what it changes, on the pages of that check.
+
 ## Contents
 
 | Path | What it is |
@@ -20,6 +22,7 @@ A smaller blind check on Claude Sonnet 5.6, seven screens built once with and on
 | `benchmark/runs/<date>-<condition>/<brief>/` | One folder per brief and condition. `run-N.html` is the generated page. `.png` is the first 1440×900 screen, `.full.png` the whole page. `.audit.json` holds the audit result and `.review.json` the checklist review. `.boxes.json` places the audit's examples on the first screen, as percentages of 1440×900, for the site. `.rendered.html` is the settled DOM without scripts |
 | `benchmark/runs/*/summary.md`, `COMPARE.md` | Aggregates per folder and RED-vs-GREEN comparisons |
 | `benchmark/tools/` | Audit runner, aggregation, comparison, trigger-rate and Codex runners. `boxes.mjs` measures where each audit finding sits on the page and `gallery.mjs` builds `gallery.json`, the site's data |
+| `video/` | The video as MP4, its subtitles (SRT and VTT), the [script](video/SCRIPT.md) with credits, and the page that plays it |
 | `skills/enterprise-admin-ui/scripts/audit.js` | The browser audit the scores come from |
 
 Conditions: `red` means without the skill, `green` with it, and `refactor` means a re-run after a fix to the skill. `heldout` folders use briefs written after the skill.
