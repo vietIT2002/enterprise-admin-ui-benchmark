@@ -27,7 +27,7 @@ In round 1, the reviewer preferred two of the four pages built with v0.8.0. That
 
 - **Briefs.** `briefs/`. An agent that had not seen the skill wrote 36 to 39, and another one wrote 40 to 42. Each has a prompt and ten things to check. The first four guided the changes. The last three were not used for any change before round 2.
 - **Pages.** Claude Sonnet 5.6 in Claude Code, one agent per page, a single HTML file, no browser and no second try. The agent without the skill was told to use no skills. The agent with it was told where the skill is. The prompts are in [prompts.md](prompts.md).
-- **The skill.** Round 1: v0.8.0. Round 2: the main branch at `8e388ae` with the template fixes of [#180](https://github.com/vietIT2002/enterprise-admin-ui/pull/180).
+- **The skill.** Round 1: v0.8.0. Round 2: the main branch at `d0a600f` with the template fixes of [#180](https://github.com/vietIT2002/enterprise-admin-ui/pull/180).
 - **Reviews.** One agent per screen got both pages as `k1.html` and `k2.html`, without knowing which is which, and used them in Chrome with its own scripts. Claude Opus 5.6 reviewed round 1, Claude Sonnet 5.6 round 2. Each `review.json` has the evidence for every item, and `key` says which page was which. The instructions are in [review-instructions.md](review-instructions.md).
 
 ## What the pages with the skill still got wrong
