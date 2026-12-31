@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Demo copy of benchmark/runs/2026-12-10-v070-claude-green/30-product-category-tree/run-1.html: fixed clock, compiled styles, nothing else. See benchmark/tools/demo-pages.mjs -->
+<script data-demo="clock">{const R=Date,o=new R(2026,11,15,10,12)-R.now(),now=()=>R.now()+o;Date=new Proxy(R,{construct:(t,a,n)=>Reflect.construct(t,a.length?a:[now()],n),apply:()=>new R(now()).toString(),get:(t,k)=>k==="now"?now:Reflect.get(t,k)})}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product categories</title>
+
+<style>
+  [hidden] { display: none !important; }
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; }
+  .trow:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
+  .skel { background: linear-gradient(90deg,#e2e8f0,#f1f5f9,#e2e8f0); background-size: 200% 100%; animation: sh 1.2s infinite; border-radius: 4px; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  dialog { border: 1px solid #cbd5e1; border-radius: 8px; padding: 0; max-width: 28rem; width: calc(100% - 2rem); }
+  dialog::backdrop { background: rgba(15,23,42,.4); }
+  mark { background: #fef08a; color: inherit; border-radius: 2px; }
+  .field { height: 32px; }
+</style>
+<link rel="stylesheet" href="css/30-with.css" data-demo="styles">
+</head>
+<body class="bg-slate-50 text-sm">
+<div class="flex h-screen overflow-hidden">
+  <!-- Sidebar -->
+  <aside class="hidden md:flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white" aria-label="Main navigation">
+    <div class="h-12 flex items-center px-4 border-b border-slate-200 font-semibold">Northwind Back Office</div>
+    <nav class="p-2 text-slate-700 space-y-0.5">
+      <p class="px-2 pt-2 pb-1 text-xs text-slate-600">Sales</p>
+      <a href="#" class="block rounded px-2 py-1.5 hover:bg-slate-100">Orders</a>
+      <a href="#" class="block rounded px-2 py-1.5 hover:bg-slate-100">Customers</a>
+      <p class="px-2 pt-3 pb-1 text-xs text-slate-600">Catalog</p>
+      <a href="#" class="block rounded px-2 py-1.5 hover:bg-slate-100">Products</a>
+      <a href="#" aria-current="page" class="block rounded px-2 py-1.5 bg-blue-50 text-blue-700 font-medium">Categories</a>
+      <a href="#" class="block rounded px-2 py-1.5 hover:bg-slate-100">Brands</a>
+      <a href="#" class="block rounded px-2 py-1.5 hover:bg-slate-100">Inventory</a>
+      <p class="px-2 pt-3 pb-1 text-xs text-slate-600">Settings</p>
+      <a href="#" class="block rounded px-2 py-1.5 hover:bg-slate-100">Users &amp; roles</a>
+    </nav>
+  </aside>
+
+  <div class="flex-1 min-w-0 flex flex-col">
+    <!-- Page header -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-3">
+      <div class="min-w-0 mr-auto">
+        <nav aria-label="Breadcrumb" class="text-xs text-slate-600"><a href="#" class="hover:underline">Catalog</a> / Categories</nav>
+        <h1 class="text-xl font-semibold">Categories</h1>
+      </div>
+      <p id="summary" class="text-slate-600 hidden sm:block"></p>
+      <button id="btnImport" class="h-8 px-3 rounded border border-slate-300 bg-white hover:bg-slate-50">Export CSV</button>
+      <button id="btnAddTop" class="h-8 px-3 rounded bg-blue-700 text-white hover:bg-blue-800 font-medium">Add category</button>
+    </header>
+
+    <main id="split" class="flex-1 min-h-0 flex" data-view="tree">
+      <!-- Tree pane -->
+      <section id="treePane" class="flex flex-col min-h-0 bg-white border-r border-slate-200 w-full lg:w-[360px] shrink-0" aria-label="Category tree">
+        <div class="p-3 border-b border-slate-200 space-y-2">
+          <div class="flex gap-2">
+            <label class="sr-only" for="q">Search categories</label>
+            <input id="q" type="search" placeholder="Search categories" class="field flex-1 min-w-0 rounded border border-slate-300 px-2" autocomplete="off">
+          </div>
+          <div class="flex items-center gap-2 text-sm">
+            <button id="expAll" class="h-8 px-2 rounded border border-slate-300 hover:bg-slate-50">Expand all</button>
+            <button id="colAll" class="h-8 px-2 rounded border border-slate-300 hover:bg-slate-50">Collapse all</button>
+            <span class="ml-auto text-xs text-slate-600">Products</span>
+          </div>
+        </div>
+        <div id="treeBox" class="flex-1 min-h-0 overflow-y-auto py-1"></div>
+        <p class="border-t border-slate-200 px-3 py-2 text-xs text-slate-600">Counts include products in all subcategories. Use ↑ ↓ ← → Home End to navigate.</p>
+      </section>
+
+      <div id="handle" role="separator" aria-orientation="vertical" aria-label="Resize tree" aria-valuenow="360" aria-valuemin="280" aria-valuemax="560" tabindex="0" class="hidden lg:block w-1.5 cursor-col-resize bg-slate-100 hover:bg-blue-200 focus-visible:bg-blue-300"></div>
+
+      <!-- Detail pane -->
+      <section id="detailPane" class="hidden lg:flex flex-1 min-w-0 min-h-0 flex-col" aria-label="Category details">
+        <div id="detail" class="flex-1 min-h-0 overflow-y-auto"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Dialog -->
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <form method="dialog" id="dlgForm" class="p-4 space-y-3" novalidate>
+    <h2 id="dlgTitle" class="text-base font-semibold"></h2>
+    <div id="dlgBody" class="text-slate-700 space-y-3"></div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" id="dlgCancel" class="h-8 px-3 rounded border border-slate-300 bg-white hover:bg-slate-50">Cancel</button>
+      <button type="submit" id="dlgOk" class="h-8 px-3 rounded bg-blue-700 text-white hover:bg-blue-800 font-medium">OK</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite" class="fixed bottom-4 right-4 z-50"></div>
+
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const forced = params.get('state'); // empty | error | loading
+  const KEY = 'catalog-categories-expanded';
+  const ME = 'Phạm Quang Huy';
+
+  const nf = new Intl.NumberFormat('en-US');
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const dtf = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- Mock data ----------
+  // [id, parent, name, status, ownProducts, updatedBy, updatedAt]
+  const raw = [
+    ['c1', null, 'Electronics', 'Active', 0, 'Lê Thu Hà', '2026-11-18T09:12'],
+    ['c11', 'c1', 'Phones & tablets', 'Active', 0, 'Lê Thu Hà', '2026-11-18T09:15'],
+    ['c111', 'c11', 'Smartphones', 'Active', 142, 'Nguyễn Văn An', '2026-12-02T14:40'],
+    ['c112', 'c11', 'Tablets', 'Active', 38, 'Nguyễn Văn An', '2026-10-29T11:05'],
+    ['c113', 'c11', 'Phone cases', 'Active', 215, 'Trần Minh Quân', '2026-12-05T16:22'],
+    ['c12', 'c1', 'Computers', 'Active', 0, 'Lê Thu Hà', '2026-11-02T10:00'],
+    ['c121', 'c12', 'Laptops', 'Active', 96, 'Nguyễn Văn An', '2026-12-01T08:47'],
+    ['c122', 'c12', 'Monitors', 'Active', 54, 'Trần Minh Quân', '2026-11-21T13:30'],
+    ['c123', 'c12', 'Keyboards & mice', 'Active', 127, 'Trần Minh Quân', '2026-11-26T15:10'],
+    ['c13', 'c1', 'Audio', 'Active', 61, 'Lê Thu Hà', '2026-09-30T17:25'],
+    ['c2', null, 'Home & kitchen', 'Active', 0, 'Phạm Quang Huy', '2026-10-12T09:00'],
+    ['c21', 'c2', 'Cookware', 'Active', 83, 'Phạm Quang Huy', '2026-10-12T09:05'],
+    ['c22', 'c2', 'Small appliances', 'Active', 72, 'Phạm Quang Huy', '2026-11-08T14:18'],
+    ['c23', 'c2', 'Storage & organisation', 'Inactive', 19, 'Đỗ Thị Mai', '2026-08-14T10:44'],
+    ['c3', null, 'Fashion', 'Active', 0, 'Đỗ Thị Mai', '2026-11-30T11:11'],
+    ['c31', 'c3', "Men's clothing", 'Active', 304, 'Đỗ Thị Mai', '2026-12-03T09:35'],
+    ['c32', 'c3', "Women's clothing", 'Active', 418, 'Đỗ Thị Mai', '2026-12-04T10:20'],
+    ['c33', 'c3', 'Footwear', 'Active', 177, 'Đỗ Thị Mai', '2026-11-27T16:02'],
+    ['c34', 'c3', 'Accessories', 'Draft', 0, 'Đỗ Thị Mai', '2026-12-07T09:50'],
+    ['c4', null, 'Sports & outdoors', 'Active', 46, 'Trần Minh Quân', '2026-09-18T13:00'],
+    ['c41', 'c4', 'Camping', 'Active', 58, 'Trần Minh Quân', '2026-09-18T13:10'],
+    ['c42', 'c4', 'Fitness', 'Active', 91, 'Trần Minh Quân', '2026-10-05T15:45'],
+    ['c5', null, 'Beauty & health', 'Active', 133, 'Lê Thu Hà', '2026-11-14T12:30'],
+    ['c6', null, 'Seasonal 2025', 'Inactive', 0, 'Phạm Quang Huy', '2026-01-09T08:20']
+  ];
+  const descs = {
+    c111: 'Unlocked and carrier-locked smartphones from all brands, including refurbished units.',
+    c121: 'Consumer and business laptops. Gaming laptops are listed here and tagged "Gaming".',
+    c34: 'Belts, scarves, hats and small leather goods. Awaiting product photography before launch.',
+    c23: 'Hidden from the storefront while the supplier range is renegotiated.'
+  };
+  let cats = raw.map((r, i) => ({
+    id: r[0], parent: r[1], name: r[2], status: r[3], own: r[4], by: r[5], at: r[6], order: i + 1,
+    slug: r[2].toLowerCase().replace(/&/g, 'and').replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    desc: descs[r[0]] || ''
+  }));
+  if (forced === 'empty') cats = [];
+
+  const adjectives = ['Pro', 'Lite', 'Plus', 'Max', 'Classic', 'Essential', 'Ultra'];
+  const statuses = ['Active', 'Active', 'Active', 'Low stock', 'Active', 'Out of stock'];
+  function sampleProducts(c) {
+    const out = []; const n = Math.min(c.own, 5);
+    let seed = c.id.split('').reduce((a, ch) => a + ch.charCodeAt(0), 0);
+    for (let i = 0; i < n; i++) {
+      seed = (seed * 9301 + 49297) % 233280;
+      const price = 9 + (seed % 1400) + (seed % 100) / 100;
+      out.push({
+        sku: (c.slug.slice(0, 3).toUpperCase() + '-' + (1000 + (seed % 9000))),
+        name: c.name.replace(/s$/, '') + ' ' + adjectives[seed % adjectives.length] + ' ' + (i + 1),
+        price: Math.round(price * 100) / 100, stock: seed % 240, status: statuses[seed % statuses.length]
+      });
+    }
+    return out;
+  }
+
+  // ---------- State ----------
+  let expanded = loadExpanded();
+  let selected = params.get('category');
+  let query = '';
+  let focusId = null;
+  let dirty = false;
+  let loading = forced === 'loading' ? 'hold' : true;
+  let error = forced === 'error';
+  let errors = {};
+
+  function loadExpanded() { try { const v = JSON.parse(localStorage.getItem(KEY)); return new Set(Array.isArray(v) ? v : ['c1']); } catch (e) { return new Set(['c1']); } }
+  function saveExpanded() { try { localStorage.setItem(KEY, JSON.stringify([...expanded])); } catch (e) {} }
+
+  const byId = id => cats.find(c => c.id === id);
+  const kids = id => cats.filter(c => c.parent === id).sort((a, b) => a.order - b.order);
+  const total = id => { const c = byId(id); return c.own + kids(id).reduce((s, k) => s + total(k.id), 0); };
+  const descendants = id => kids(id).flatMap(k => [k.id, ...descendants(k.id)]);
+  const pathOf = id => { const p = []; let c = byId(id); while (c) { p.unshift(c); c = byId(c.parent); } return p; };
+  const fmtDate = s => dtf.format(new Date(s)).replace(',', '');
+
+  // ---------- Tree ----------
+  function visibleRows() {
+    const q = query.trim().toLowerCase();
+    let match = null;
+    if (q) {
+      match = new Set();
+      cats.forEach(c => { if (c.name.toLowerCase().includes(q) || c.slug.includes(q)) { match.add(c.id); pathOf(c.id).forEach(p => match.add(p.id)); } });
+    }
+    const rows = [];
+    (function walk(parent, level) {
+      const list = kids(parent);
+      list.forEach((c, i) => {
+        if (match && !match.has(c.id)) return;
+        const hasKids = kids(c.id).length > 0;
+        const open = match ? hasKids : expanded.has(c.id);
+        rows.push({ c, level, setsize: list.length, pos: i + 1, hasKids, open });
+        if (hasKids && open) walk(c.id, level + 1);
+      });
+    })(null, 1);
+    return rows;
+  }
+  function hl(name) {
+    const q = query.trim();
+    if (!q) return esc(name);
+    const i = name.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return esc(name);
+    return esc(name.slice(0, i)) + '<mark>' + esc(name.slice(i, i + q.length)) + '</mark>' + esc(name.slice(i + q.length));
+  }
+  const badge = (s) => {
+    const tone = { Active: 'bg-green-50 text-green-800 border-green-200', Inactive: 'bg-slate-100 text-slate-700 border-slate-200', Draft: 'bg-blue-50 text-blue-800 border-blue-200', 'Low stock': 'bg-amber-50 text-amber-800 border-amber-200', 'Out of stock': 'bg-red-50 text-red-800 border-red-200' }[s] || 'bg-slate-100 text-slate-700 border-slate-200';
+    return `<span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${tone}">${esc(s)}</span>`;
+  };
+
+  function renderTree() {
+    const box = document.getElementById('treeBox');
+    if (loading) { box.innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="flex items-center gap-2 h-9 px-3" style="padding-left:${12 + (i % 3) * 18}px"><div class="skel h-4 flex-1"></div><div class="skel h-4 w-10"></div></div>`).join(''); box.setAttribute('aria-busy', 'true'); return; }
+    box.removeAttribute('aria-busy');
+    if (error) { box.innerHTML = `<div role="alert" class="m-3 rounded border border-red-200 bg-red-50 p-3 text-red-800"><p class="font-medium">Couldn't load categories</p><p class="mt-1">The catalog service didn't respond. Your changes are safe.</p><button id="retry" class="mt-2 h-8 px-3 rounded border border-red-300 bg-white hover:bg-red-50">Retry</button></div>`; document.getElementById('retry').onclick = () => { location.search = ''; }; return; }
+    if (!cats.length) { box.innerHTML = `<div class="p-6 text-center"><p class="font-medium">No categories yet</p><p class="mt-1 text-slate-600">Categories group products so customers can browse your store.</p><button id="emptyAdd" class="mt-3 h-8 px-3 rounded bg-blue-700 text-white hover:bg-blue-800 font-medium">Add category</button></div>`; document.getElementById('emptyAdd').onclick = () => openAdd(null); return; }
+    const rows = visibleRows();
+    if (!rows.length) { box.innerHTML = `<div class="p-6 text-center"><p class="font-medium">No category matches “${esc(query)}”</p><button id="clrQ" class="mt-3 h-8 px-3 rounded border border-slate-300 hover:bg-slate-50">Clear search</button></div>`; document.getElementById('clrQ').onclick = () => { query = ''; document.getElementById('q').value = ''; renderTree(); }; return; }
+    if (!focusId || !rows.some(r => r.c.id === focusId)) focusId = (rows.find(r => r.c.id === selected) || rows[0]).c.id;
+    box.innerHTML = '<div role="tree" aria-label="Product categories">' + rows.map(r => {
+      const c = r.c, sel = c.id === selected;
+      const t = total(c.id);
+      return `<div role="treeitem" class="trow flex items-center h-9 pr-3 cursor-pointer border-l-2 ${sel ? 'bg-blue-50 border-blue-700' : 'border-transparent hover:bg-slate-50'}" tabindex="${c.id === focusId ? 0 : -1}" data-id="${c.id}" aria-level="${r.level}" aria-setsize="${r.setsize}" aria-posinset="${r.pos}" ${r.hasKids ? `aria-expanded="${r.open}"` : ''} aria-selected="${sel}" style="padding-left:${6 + (r.level - 1) * 18}px">
+        <span class="w-6 shrink-0 text-center text-slate-600 chev" aria-hidden="true">${r.hasKids ? (r.open ? '▾' : '▸') : ''}</span>
+        <span class="truncate flex-1 min-w-0 ${c.status === 'Inactive' ? 'text-slate-600' : ''} ${sel ? 'font-medium' : ''}" title="${esc(c.name)}">${hl(c.name)}</span>
+        ${c.status !== 'Active' ? `<span class="ml-2 shrink-0 text-xs text-slate-600 border border-slate-300 rounded-full px-1.5">${c.status}</span>` : ''}
+        <span class="ml-3 w-12 shrink-0 text-right tabular-nums text-slate-700">${nf.format(t)}</span>
+      </div>`;
+    }).join('') + '</div>';
+    const grand = cats.filter(c => !c.parent).reduce((s, c) => s + total(c.id), 0);
+    document.getElementById('summary').textContent = `${cats.length} categories · ${nf.format(grand)} products`;
+  }
+
+  const treeBox = document.getElementById('treeBox');
+  treeBox.addEventListener('click', e => {
+    const row = e.target.closest('.trow'); if (!row) return;
+    const id = row.dataset.id;
+    focusId = id;
+    if (e.target.closest('.chev') && kids(id).length) { toggle(id); return; }
+    select(id);
+  });
+  function toggle(id, force) {
+    const open = force !== undefined ? force : !expanded.has(id);
+    open ? expanded.add(id) : expanded.delete(id);
+    saveExpanded(); renderTree(); refocus();
+  }
+  function refocus() { const el = treeBox.querySelector(`[data-id="${focusId}"]`); if (el) el.focus(); }
+  treeBox.addEventListener('keydown', e => {
+    const row = e.target.closest('.trow'); if (!row) return;
+    const rows = visibleRows(); const i = rows.findIndex(r => r.c.id === row.dataset.id); const r = rows[i];
+    const go = idx => { if (rows[idx]) { e.preventDefault(); focusId = rows[idx].c.id; renderTree(); refocus(); } };
+    switch (e.key) {
+      case 'ArrowDown': return go(i + 1);
+      case 'ArrowUp': return go(i - 1);
+      case 'Home': return go(0);
+      case 'End': return go(rows.length - 1);
+      case 'ArrowRight': e.preventDefault(); if (r.hasKids && !r.open) return toggle(r.c.id, true); if (r.hasKids) return go(i + 1); return;
+      case 'ArrowLeft': e.preventDefault(); if (r.hasKids && r.open && !query) return toggle(r.c.id, false); return go(rows.findIndex(x => x.c.id === r.c.parent));
+      case 'Enter': case ' ': e.preventDefault(); return select(r.c.id);
+      case '*': e.preventDefault(); cats.filter(c => c.parent === r.c.parent && kids(c.id).length).forEach(c => expanded.add(c.id)); saveExpanded(); renderTree(); return refocus();
+      default:
+        if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+          const order = [...rows.slice(i + 1), ...rows.slice(0, i)];
+          const n = order.find(x => x.c.name.toLowerCase().startsWith(e.key.toLowerCase()));
+          if (n) go(rows.findIndex(x => x.c.id === n.c.id));
+        }
+    }
+  });
+  document.getElementById('q').addEventListener('input', e => { query = e.target.value; renderTree(); });
+  document.getElementById('expAll').onclick = () => { cats.forEach(c => kids(c.id).length && expanded.add(c.id)); saveExpanded(); renderTree(); };
+  document.getElementById('colAll').onclick = () => { expanded.clear(); saveExpanded(); renderTree(); };
+
+  // ---------- Selection ----------
+  function select(id, opts = {}) {
+    if (dirty && !opts.force && id !== selected) {
+      confirmDialog({ title: 'Discard unsaved changes?', body: `You have unsaved changes to “${esc(byId(selected).name)}”. Switching category will discard them.`, ok: 'Discard changes', cancel: 'Keep editing', danger: true }).then(yes => { if (yes) { dirty = false; select(id, { force: true }); } });
+      return;
+    }
+    selected = id; errors = {}; dirty = false;
+    pathOf(id).slice(0, -1).forEach(p => expanded.add(p.id)); saveExpanded();
+    const u = new URL(location.href); u.searchParams.set('category', id);
+    if (!opts.replace) history.pushState({}, '', u); else history.replaceState({}, '', u);
+    focusId = id;
+    document.getElementById('split').dataset.view = 'detail';
+    applyView(); renderTree(); renderDetail();
+  }
+  window.addEventListener('popstate', () => { selected = new URLSearchParams(location.search).get('category'); dirty = false; renderTree(); renderDetail(); applyView(); });
+  function applyView() {
+    const detail = document.getElementById('split').dataset.view === 'detail' && selected;
+    document.getElementById('treePane').classList.toggle('hidden', !!detail && window.innerWidth < 1024);
+    document.getElementById('detailPane').classList.toggle('hidden', !detail && window.innerWidth < 1024);
+    document.getElementById('detailPane').classList.toggle('flex', true);
+    if (window.innerWidth < 1024 && !detail) document.getElementById('detailPane').classList.add('hidden');
+  }
+  window.addEventListener('resize', applyView);
+
+  // ---------- Detail ----------
+  function renderDetail() {
+    const el = document.getElementById('detail');
+    if (loading) { el.innerHTML = `<div class="p-6 space-y-4"><div class="skel h-4 w-64"></div><div class="skel h-7 w-80"></div><div class="skel h-40 w-full max-w-xl"></div><div class="skel h-32 w-full"></div></div>`; return; }
+    if (error) { el.innerHTML = ''; return; }
+    if (!cats.length) { el.innerHTML = `<div class="p-8 text-slate-600">Add your first category to see its details here.</div>`; return; }
+    const c = selected && byId(selected);
+    if (!c) { el.innerHTML = `<div class="p-8"><p class="font-medium">Select a category to see its details</p><p class="mt-1 text-slate-600">Choose a category in the tree, or add a new one.</p><button id="noSelAdd" class="mt-3 h-8 px-3 rounded bg-blue-700 text-white hover:bg-blue-800 font-medium">Add category</button></div>`; document.getElementById('noSelAdd').onclick = () => openAdd(null); return; }
+    const path = pathOf(c.id);
+    const children = kids(c.id);
+    const t = total(c.id);
+    const invalidParents = new Set([c.id, ...descendants(c.id)]);
+    const parentOpts = ['<option value="">None (top level)</option>'].concat(cats.filter(x => !invalidParents.has(x.id)).map(x => `<option value="${x.id}" ${x.id === c.parent ? 'selected' : ''}>${esc(pathOf(x.id).map(p => p.name).join(' / '))}</option>`)).join('');
+    const prods = sampleProducts(c);
+    const errKeys = Object.keys(errors);
+
+    el.innerHTML = `
+    <div class="bg-white border-b border-slate-200 px-4 sm:px-6 py-4">
+      <button id="backTree" class="lg:hidden mb-2 text-blue-700 hover:underline">← All categories</button>
+      <nav aria-label="Category path" class="text-xs text-slate-600 flex flex-wrap gap-x-1">${path.map((p, i) => i < path.length - 1 ? `<a href="?category=${p.id}" data-go="${p.id}" class="hover:underline">${esc(p.name)}</a><span aria-hidden="true">/</span>` : `<span aria-current="page">${esc(p.name)}</span>`).join('')}</nav>
+      <div class="mt-1 flex flex-wrap items-center gap-3">
+        <h2 class="text-xl font-semibold min-w-0 break-words mr-auto">${esc(c.name)} ${badge(c.status)}</h2>
+        <a href="#" class="h-8 inline-flex items-center px-3 rounded border border-slate-300 bg-white hover:bg-slate-50">View on storefront</a>
+        <button id="btnAddChild" class="h-8 px-3 rounded bg-blue-700 text-white hover:bg-blue-800 font-medium">Add subcategory</button>
+        <div class="relative">
+          <button id="menuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for category ${esc(c.name)}" class="h-8 w-8 rounded border border-slate-300 bg-white hover:bg-slate-50">⋯</button>
+          <div id="menu" role="menu" hidden class="absolute right-0 mt-1 w-48 rounded-md border border-slate-200 bg-white shadow-lg z-20 py-1">
+            <button role="menuitem" data-act="move" class="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Move to…</button>
+            <button role="menuitem" data-act="toggle" class="block w-full text-left px-3 py-1.5 hover:bg-slate-50">${c.status === 'Inactive' ? 'Activate' : 'Deactivate'}</button>
+            <button role="menuitem" data-act="delete" class="block w-full text-left px-3 py-1.5 text-red-700 hover:bg-red-50">Delete…</button>
+          </div>
+        </div>
+      </div>
+      <dl class="mt-3 flex flex-wrap gap-x-8 gap-y-2">
+        <div><dt class="text-xs text-slate-600">Products (incl. subcategories)</dt><dd class="font-semibold tabular-nums">${nf.format(t)}</dd></div>
+        <div><dt class="text-xs text-slate-600">Directly in this category</dt><dd class="font-semibold tabular-nums">${nf.format(c.own)}</dd></div>
+        <div><dt class="text-xs text-slate-600">Subcategories</dt><dd class="font-semibold tabular-nums">${children.length}</dd></div>
+        <div><dt class="text-xs text-slate-600">Last changed</dt><dd>${esc(c.by)} · ${fmtDate(c.at)}</dd></div>
+      </dl>
+    </div>
+
+    <form id="form" novalidate class="min-h-0">
+      <div class="p-4 sm:p-6 space-y-6 max-w-3xl">
+        <div id="errSum" role="alert" tabindex="-1" class="rounded border border-red-200 bg-red-50 p-3 text-red-800" ${errKeys.length ? '' : 'hidden'}>
+          <p class="font-medium">Fix ${errKeys.length} ${errKeys.length === 1 ? 'field' : 'fields'} before saving</p>
+          <ul class="mt-1 list-disc pl-5">${errKeys.map(k => `<li><a href="#f-${k}" class="underline" data-focus="f-${k}">${esc(errors[k])}</a></li>`).join('')}</ul>
+        </div>
+        <section class="rounded-md border border-slate-200 bg-white p-4 space-y-4" aria-labelledby="h-details">
+          <h3 id="h-details" class="font-semibold">Category details</h3>
+          ${field('name', 'Name *', `<input id="f-name" name="name" value="${esc(c.name)}" required class="field w-full rounded border ${errors.name ? 'border-red-500' : 'border-slate-300'} px-2" ${errors.name ? 'aria-invalid="true" aria-describedby="e-name"' : ''}>`)}
+          ${field('slug', 'URL slug *', `<input id="f-slug" name="slug" value="${esc(c.slug)}" required class="field w-full max-w-sm rounded border ${errors.slug ? 'border-red-500' : 'border-slate-300'} px-2 font-mono text-xs" ${errors.slug ? 'aria-invalid="true" aria-describedby="e-slug"' : ''}><p class="mt-1 text-xs text-slate-600">Storefront URL: /c/${esc(c.slug)}. Lowercase letters, numbers and hyphens.</p>`)}
+          ${field('parent', 'Parent category', `<select id="f-parent" name="parent" class="field w-full rounded border border-slate-300 px-2 bg-white">${parentOpts}</select>`)}
+          ${field('status', 'Status', `<select id="f-status" name="status" class="field w-48 rounded border border-slate-300 px-2 bg-white">${['Active', 'Draft', 'Inactive'].map(s => `<option ${s === c.status ? 'selected' : ''}>${s}</option>`).join('')}</select><p class="mt-1 text-xs text-slate-600">Only Active categories appear in the storefront menu.</p>`)}
+          ${field('desc', 'Description', `<textarea id="f-desc" name="desc" rows="3" maxlength="300" class="w-full rounded border border-slate-300 px-2 py-1.5">${esc(c.desc)}</textarea><p class="mt-1 text-xs text-slate-600">Shown at the top of the category page. Up to 300 characters.</p>`)}
+          <p class="text-xs text-slate-600">Last changed by ${esc(c.by)} on ${fmtDate(c.at)} · <a href="#" class="text-blue-700 hover:underline">View history</a></p>
+        </section>
+
+        <section class="rounded-md border border-slate-200 bg-white" aria-labelledby="h-sub">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200"><h3 id="h-sub" class="font-semibold">Subcategories</h3></div>
+          ${children.length ? `<div class="overflow-x-auto"><table class="w-full">
+            <thead class="bg-slate-50 text-slate-700"><tr><th scope="col" class="text-left font-medium px-4 h-10">Name</th><th scope="col" class="text-left font-medium px-3 h-10">Status</th><th scope="col" class="text-right font-medium px-3 h-10">Own products</th><th scope="col" class="text-right font-medium px-4 h-10">Total products</th></tr></thead>
+            <tbody>${children.map(k => `<tr class="border-t border-slate-100 h-10"><td class="px-4"><a href="?category=${k.id}" data-go="${k.id}" class="text-blue-700 hover:underline">${esc(k.name)}</a></td><td class="px-3">${badge(k.status)}</td><td class="px-3 text-right tabular-nums">${nf.format(k.own)}</td><td class="px-4 text-right tabular-nums">${nf.format(total(k.id))}</td></tr>`).join('')}</tbody>
+            <tfoot><tr class="border-t border-slate-200 bg-slate-50 h-10 font-medium"><td class="px-4" colspan="2">Sum of subcategories</td><td class="px-3 text-right tabular-nums">${nf.format(children.reduce((s, k) => s + k.own, 0))}</td><td class="px-4 text-right tabular-nums">${nf.format(children.reduce((s, k) => s + total(k.id), 0))}</td></tr></tfoot>
+          </table></div>` : `<p class="px-4 py-6 text-slate-600">No subcategories yet. <button type="button" id="emptyChild" class="text-blue-700 hover:underline">Add subcategory</button></p>`}
+        </section>
+
+        <section class="rounded-md border border-slate-200 bg-white" aria-labelledby="h-prod">
+          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200"><h3 id="h-prod" class="font-semibold">Products in this category</h3>${c.own ? `<a href="#" class="text-blue-700 hover:underline">View all ${nf.format(c.own)}</a>` : ''}</div>
+          ${prods.length ? `<div class="overflow-x-auto"><table class="w-full">
+            <thead class="bg-slate-50 text-slate-700"><tr><th scope="col" class="text-left font-medium px-4 h-10">SKU</th><th scope="col" class="text-left font-medium px-3 h-10">Product</th><th scope="col" class="text-right font-medium px-3 h-10">Price (USD)</th><th scope="col" class="text-right font-medium px-3 h-10">Stock</th><th scope="col" class="text-left font-medium px-4 h-10">Status</th></tr></thead>
+            <tbody>${prods.map(p => `<tr class="border-t border-slate-100 h-10"><td class="px-4 font-mono text-xs">${p.sku}</td><td class="px-3 whitespace-nowrap">${esc(p.name)}</td><td class="px-3 text-right tabular-nums">${money.format(p.price).replace('$', '')}</td><td class="px-3 text-right tabular-nums">${p.stock}</td><td class="px-4">${badge(p.stock === 0 ? 'Out of stock' : p.stock < 20 ? 'Low stock' : 'Active')}</td></tr>`).join('')}</tbody>
+          </table></div>` : `<p class="px-4 py-6 text-slate-600">${children.length ? 'Products are assigned to the subcategories of this category.' : 'No products in this category yet.'} <a href="#" class="text-blue-700 hover:underline">Assign products</a></p>`}
+        </section>
+      </div>
+
+      <div class="sticky bottom-0 border-t border-slate-200 bg-white px-4 sm:px-6 py-2 flex items-center gap-3">
+        <span id="dirtyTag" class="text-amber-800 text-sm" role="status" ${dirty ? '' : 'hidden'}>Unsaved changes</span>
+        <span class="ml-auto"></span>
+        <button type="button" id="btnCancel" class="h-8 px-3 rounded border border-slate-300 bg-white hover:bg-slate-50">Cancel</button>
+        <button type="submit" id="btnSave" class="h-8 px-3 rounded bg-blue-700 text-white hover:bg-blue-800 font-medium inline-flex items-center gap-2">Save changes</button>
+      </div>
+    </form>`;
+    wireDetail(c);
+  }
+  function field(key, label, inner) {
+    return `<div><label for="f-${key}" class="block font-medium mb-1">${label}</label>${inner}<p id="e-${key}" class="mt-1 text-red-700" ${errors[key] ? '' : 'hidden'}>${esc(errors[key] || '')}</p></div>`;
+  }
+
+  function wireDetail(c) {
+    const el = document.getElementById('detail');
+    const form = document.getElementById('form');
+    const markDirty = () => { dirty = true; document.getElementById('dirtyTag').hidden = false; };
+    form.addEventListener('input', markDirty); form.addEventListener('change', markDirty);
+    form.name.addEventListener('blur', () => validateOne('name'));
+    form.slug.addEventListener('blur', () => validateOne('slug'));
+    function validateOne(k) {
+      const e = check(c)[k]; const p = document.getElementById('e-' + k); const inp = document.getElementById('f-' + k);
+      if (e) { p.textContent = e; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.setAttribute('aria-describedby', 'e-' + k); inp.classList.add('border-red-500'); }
+      else { p.hidden = true; inp.removeAttribute('aria-invalid'); inp.classList.remove('border-red-500'); }
+    }
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      errors = check(c);
+      if (Object.keys(errors).length) {
+        const keep = readForm(); Object.assign(c, { _draft: keep });
+        renderDetailKeep(c, keep);
+        return;
+      }
+      const btn = document.getElementById('btnSave'); btn.disabled = true; btn.innerHTML = '<svg class="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".3"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3"/></svg>Saving…';
+      const v = readForm();
+      setTimeout(() => {
+        Object.assign(c, { name: v.name.trim(), slug: v.slug.trim(), parent: v.parent || null, status: v.status, desc: v.desc.trim(), by: ME, at: new Date().toISOString().slice(0, 16) });
+        delete c._draft; dirty = false; errors = {};
+        renderTree(); renderDetail(); toast(`Category “${c.name}” saved`);
+      }, 500);
+    });
+    document.getElementById('btnCancel').onclick = () => { dirty = false; errors = {}; renderDetail(); };
+    el.addEventListener('click', onDetailClick);
+    function onDetailClick(ev) {
+      const go = ev.target.closest('[data-go]');
+      if (go) { ev.preventDefault(); select(go.dataset.go); return; }
+      const f = ev.target.closest('[data-focus]');
+      if (f) { ev.preventDefault(); document.getElementById(f.dataset.focus).focus(); }
+    }
+    const b = document.getElementById('backTree'); if (b) b.onclick = () => { document.getElementById('split').dataset.view = 'tree'; applyView(); setTimeout(refocus, 0); };
+    document.getElementById('btnAddChild').onclick = () => openAdd(c.id);
+    const ec = document.getElementById('emptyChild'); if (ec) ec.onclick = () => openAdd(c.id);
+    const mb = document.getElementById('menuBtn'), menu = document.getElementById('menu');
+    mb.onclick = ev => { ev.stopPropagation(); menu.hidden = !menu.hidden; mb.setAttribute('aria-expanded', String(!menu.hidden)); if (!menu.hidden) menu.querySelector('button').focus(); };
+    menu.addEventListener('keydown', ev => { if (ev.key === 'Escape') { menu.hidden = true; mb.focus(); } });
+    menu.onclick = ev => { const a = ev.target.closest('[data-act]'); if (!a) return; menu.hidden = true; ({ move: () => openMove(c), toggle: () => toggleStatus(c), delete: () => openDelete(c) })[a.dataset.act](); };
+    document.addEventListener('click', () => { menu.hidden = true; }, { once: true });
+  }
+  function readForm() { const f = document.getElementById('form'); return { name: f.name.value, slug: f.slug.value, parent: f.parent.value, status: f.status.value, desc: f.desc.value }; }
+  function check(c) {
+    const v = readForm(); const e = {};
+    if (!v.name.trim()) e.name = 'Enter a category name.';
+    else if (cats.some(x => x.id !== c.id && x.parent === (v.parent || null) && x.name.toLowerCase() === v.name.trim().toLowerCase())) e.name = 'A category with this name already exists under the same parent.';
+    if (!v.slug.trim()) e.slug = 'Enter a URL slug.';
+    else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(v.slug.trim())) e.slug = 'Use lowercase letters, numbers and single hyphens only.';
+    else if (cats.some(x => x.id !== c.id && x.slug === v.slug.trim())) e.slug = 'This slug is already used by another category.';
+    return e;
+  }
+  function renderDetailKeep(c, v) {
+    renderDetail();
+    const f = document.getElementById('form');
+    f.name.value = v.name; f.slug.value = v.slug; f.parent.value = v.parent; f.status.value = v.status; f.desc.value = v.desc;
+    dirty = true; document.getElementById('dirtyTag').hidden = false;
+    const s = document.getElementById('errSum'); if (s && !s.hidden) { s.focus(); const first = Object.keys(errors)[0]; document.getElementById('f-' + first).focus(); }
+  }
+
+  // ---------- Actions ----------
+  function blockers(c) {
+    const parts = [];
+    const ch = kids(c.id).filter(k => k.status === 'Active');
+    if (c.own) parts.push(`${nf.format(c.own)} products`);
+    return { products: c.own, kids: kids(c.id).length, activeKids: ch.length, parts };
+  }
+  function toggleStatus(c) {
+    if (c.status !== 'Inactive') {
+      const b = blockers(c);
+      if (b.activeKids) return infoDialog(`Cannot deactivate “${c.name}”`, `It has ${b.activeKids} active subcategor${b.activeKids === 1 ? 'y' : 'ies'}. Deactivate or move them first.`);
+      return confirmDialog({ title: `Deactivate “${c.name}”?`, body: `${nf.format(c.own)} products will no longer be reachable from the storefront menu. They stay in your catalog.`, ok: 'Deactivate', cancel: 'Cancel', danger: true }).then(y => { if (y) apply(); });
+    }
+    apply();
+    function apply() { const prev = c.status; c.status = c.status === 'Inactive' ? 'Active' : 'Inactive'; c.by = ME; c.at = new Date().toISOString().slice(0, 16); dirty = false; renderTree(); renderDetail(); toast(`Category “${c.name}” is now ${c.status.toLowerCase()}`, () => { c.status = prev; renderTree(); renderDetail(); }); }
+  }
+  function openDelete(c) {
+    const b = blockers(c);
+    if (b.kids || b.products) {
+      const why = [b.kids ? `${b.kids} subcategor${b.kids === 1 ? 'y' : 'ies'}` : '', b.products ? `${nf.format(b.products)} products` : ''].filter(Boolean).join(' and ');
+      return infoDialog(`Cannot delete “${c.name}”`, `It still contains ${why}. Move or reassign them first${b.products ? ', or deactivate the category instead' : ''}.`);
+    }
+    confirmDialog({ title: `Delete category “${c.name}”?`, body: `It has no products or subcategories. The URL /c/${esc(c.slug)} will stop working and cannot be restored.`, ok: 'Delete category', cancel: 'Cancel', danger: true }).then(y => {
+      if (!y) return;
+      const parent = c.parent; cats = cats.filter(x => x.id !== c.id); dirty = false;
+      selected = parent; const u = new URL(location.href); parent ? u.searchParams.set('category', parent) : u.searchParams.delete('category'); history.replaceState({}, '', u);
+      document.getElementById('split').dataset.view = parent ? 'detail' : 'tree'; applyView();
+      renderTree(); renderDetail(); toast(`Category “${c.name}” deleted`);
+    });
+  }
+  function openMove(c) {
+    const bad = new Set([c.id, ...descendants(c.id)]);
+    const opts = ['<option value="">None (top level)</option>'].concat(cats.filter(x => !bad.has(x.id) && x.id !== c.parent).map(x => `<option value="${x.id}">${esc(pathOf(x.id).map(p => p.name).join(' / '))}</option>`)).join('');
+    formDialog({ title: `Move “${c.name}”`, ok: 'Move category', body: `<p>Current location: ${esc(pathOf(c.id).slice(0, -1).map(p => p.name).join(' / ') || 'Top level')}. Categories inside “${esc(c.name)}” cannot be chosen, as that would create a loop.</p><div><label for="mv" class="block font-medium mb-1">New parent</label><select id="mv" class="field w-full rounded border border-slate-300 px-2 bg-white">${opts}</select></div>` }).then(ok => {
+      if (!ok) return; const np = document.getElementById('mv').value || null;
+      if (np === c.parent) return;
+      if (cats.some(x => x.parent === np && x.id !== c.id && x.name.toLowerCase() === c.name.toLowerCase())) return infoDialog('Cannot move', `The destination already has a category named “${c.name}”.`);
+      c.parent = np; c.by = ME; c.at = new Date().toISOString().slice(0, 16); if (np) expanded.add(np); saveExpanded();
+      select(c.id, { force: true, replace: true }); toast(`Category “${c.name}” moved`);
+    });
+  }
+  function openAdd(parentId) {
+    const opts = ['<option value="">None (top level)</option>'].concat(cats.map(x => `<option value="${x.id}" ${x.id === parentId ? 'selected' : ''}>${esc(pathOf(x.id).map(p => p.name).join(' / '))}</option>`)).join('');
+    formDialog({ title: parentId ? `Add subcategory to “${byId(parentId).name}”` : 'Add category', ok: 'Create category', validate: () => {
+      const n = document.getElementById('nn').value.trim(); const p = document.getElementById('np').value || null;
+      if (!n) return 'Enter a category name.';
+      if (cats.some(x => x.parent === p && x.name.toLowerCase() === n.toLowerCase())) return 'A category with this name already exists under that parent.';
+      return '';
+    }, body: `<div><label for="nn" class="block font-medium mb-1">Name *</label><input id="nn" class="field w-full rounded border border-slate-300 px-2" autocomplete="off"></div><div><label for="np" class="block font-medium mb-1">Parent category</label><select id="np" class="field w-full rounded border border-slate-300 px-2 bg-white">${opts}</select></div><p id="dlgErr" role="alert" class="text-red-700" hidden></p><p class="text-xs text-slate-600">New categories start as Draft until you set them to Active.</p>` }).then(ok => {
+      if (!ok) return;
+      const name = document.getElementById('nn').value.trim(); const p = document.getElementById('np').value || null;
+      const id = 'c' + Date.now();
+      cats.push({ id, parent: p, name, status: 'Draft', own: 0, by: ME, at: new Date().toISOString().slice(0, 16), order: cats.length + 1, slug: name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), desc: '' });
+      if (p) expanded.add(p); saveExpanded();
+      select(id, { force: true }); toast(`Category “${name}” created as draft`);
+    });
+  }
+
+  // ---------- Dialog helpers ----------
+  const dlg = document.getElementById('dlg'), dlgForm = document.getElementById('dlgForm');
+  let dlgResolve = null, dlgValidate = null;
+  function showDlg({ title, body, ok, cancel = 'Cancel', danger, hideOk, focusCancel }) {
+    document.getElementById('dlgTitle').textContent = title;
+    document.getElementById('dlgBody').innerHTML = body;
+    const okb = document.getElementById('dlgOk'); okb.textContent = ok || 'OK'; okb.hidden = !!hideOk;
+    okb.className = 'h-8 px-3 rounded text-white font-medium ' + (danger ? 'bg-red-700 hover:bg-red-800' : 'bg-blue-700 hover:bg-blue-800');
+    document.getElementById('dlgCancel').textContent = cancel;
+    return new Promise(res => { dlgResolve = res; dlg.showModal(); if (focusCancel) document.getElementById('dlgCancel').focus(); else { const f = dlg.querySelector('input,select'); (f || okb).focus(); } });
+  }
+  function finish(v) { if (dlg.open) dlg.close(); const r = dlgResolve; dlgResolve = null; dlgValidate = null; if (r) r(v); }
+  document.getElementById('dlgCancel').onclick = () => finish(false);
+  dlg.addEventListener('cancel', e => { e.preventDefault(); finish(false); });
+  dlgForm.addEventListener('submit', e => {
+    e.preventDefault();
+    if (dlgValidate) { const m = dlgValidate(); const er = document.getElementById('dlgErr'); if (m) { er.textContent = m; er.hidden = false; (dlg.querySelector('input') || er).focus(); return; } }
+    finish(true);
+  });
+  const confirmDialog = o => showDlg({ title: o.title, body: `<p>${o.body}</p>`, ok: o.ok, cancel: o.cancel, danger: o.danger, focusCancel: true });
+  const infoDialog = (t, b) => showDlg({ title: t, body: `<p>${esc(b)}</p>`, hideOk: true, cancel: 'Close', focusCancel: true });
+  const formDialog = o => { dlgValidate = o.validate || null; return showDlg({ title: o.title, body: o.body, ok: o.ok }); };
+
+  // ---------- Toast ----------
+  function toast(msg, undo) {
+    const t = document.getElementById('toast');
+    t.innerHTML = `<div class="flex items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-2 shadow-lg"><span>${esc(msg)}</span>${undo ? '<button class="text-blue-700 font-medium hover:underline" id="undo">Undo</button>' : ''}</div>`;
+    if (undo) document.getElementById('undo').onclick = () => { undo(); t.innerHTML = ''; };
+    clearTimeout(toast.t); toast.t = setTimeout(() => { t.innerHTML = ''; }, 6000);
+  }
+
+  // ---------- Misc ----------
+  document.getElementById('btnAddTop').onclick = () => openAdd(selected && byId(selected) ? null : null);
+  document.getElementById('btnImport').onclick = () => {
+    const rows = cats.map(c => `${pathOf(c.id).map(p => p.name).join(' > ')}, ${c.status}, ${total(c.id)}`);
+    toast(`Export prepared: ${rows.length} categories`);
+  };
+  window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // resizable split
+  const handle = document.getElementById('handle'), treePane = document.getElementById('treePane');
+  function setW(w) { w = Math.max(280, Math.min(560, w)); treePane.style.width = w + 'px'; handle.setAttribute('aria-valuenow', w); }
+  handle.addEventListener('mousedown', e => { e.preventDefault(); const mv = ev => setW(ev.clientX - treePane.getBoundingClientRect().left); const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); }; document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
+  handle.addEventListener('keydown', e => { const w = +handle.getAttribute('aria-valuenow'); if (e.key === 'ArrowLeft') { e.preventDefault(); setW(w - 20); } if (e.key === 'ArrowRight') { e.preventDefault(); setW(w + 20); } });
+
+  // ---------- Boot ----------
+  if (selected && cats.length && byId(selected)) { pathOf(selected).slice(0, -1).forEach(p => expanded.add(p.id)); document.getElementById('split').dataset.view = 'detail'; }
+  else if (selected) selected = null;
+  if (!selected && cats.length && window.innerWidth >= 1024 && !forced) { selected = 'c111'; pathOf(selected).slice(0, -1).forEach(p => expanded.add(p.id)); history.replaceState({}, '', Object.assign(new URL(location.href), { search: '?category=c111' })); }
+  applyView(); renderTree(); renderDetail();
+  if (loading === true) setTimeout(() => { loading = false; applyView(); renderTree(); renderDetail(); }, 450);
+  if (forced && forced !== 'loading') { loading = false; applyView(); renderTree(); renderDetail(); }
+})();
+</script>
+</body>
+</html>
