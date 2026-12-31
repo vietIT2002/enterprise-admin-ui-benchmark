@@ -63,7 +63,7 @@ export const loadIssues = async () => {
 
 const kindOf = ({ title, labels }) => {
   if (LOCALE.test(title)) return 'lands';
-  if (/\bsection to component-libraries\.md/.test(title)) return 'libs';
+  if (/\bguide to references\/libraries\b/.test(title)) return 'libs';
   if (labels.includes('audit') || labels.includes('scan') || /\bscan\b|\baudit\b(?! log)|eaui-ignore|numeric-align|focus-ring/i.test(title))
     return 'tools';
   return labels.includes('references') || labels.includes('templates') || /\btemplates?\b/i.test(title) ? 'pages' : 'rest';
