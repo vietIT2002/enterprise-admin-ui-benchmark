@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<!-- Demo copy of benchmark/runs/2026-12-10-v070-claude-green/28-shift-roster/run-1.html: fixed clock, compiled styles, nothing else. See benchmark/tools/demo-pages.mjs -->
+<script data-demo="clock">{const R=Date,o=new R(2026,11,15,10,12)-R.now(),now=()=>R.now()+o;Date=new Proxy(R,{construct:(t,a,n)=>Reflect.construct(t,a.length?a:[now()],n),apply:()=>new R(now()).toString(),get:(t,k)=>k==="now"?now:Reflect.get(t,k)})}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly roster</title>
+
+<style>
+  [hidden]{display:none !important;}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f172a;}
+  .tnum{font-variant-numeric:tabular-nums;}
+  .sk{background:linear-gradient(90deg,#f1f5f9,#e2e8f0,#f1f5f9);background-size:200% 100%;animation:sk 1.2s infinite;}
+  @keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .cellbtn:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #1d4ed8;outline-offset:1px;}
+  .stick{position:sticky;left:0;z-index:1;}
+  @media print{aside,.noprint{display:none !important}}
+</style>
+<link rel="stylesheet" href="css/28-with.css" data-demo="styles">
+</head>
+<body class="bg-slate-50 text-sm">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:bg-white focus:p-2">Skip to roster</a>
+<div class="flex min-h-screen">
+  <aside class="hidden lg:flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
+    <div class="h-14 flex items-center px-4 border-b border-slate-200 font-semibold">Storeline</div>
+    <nav aria-label="Main" class="p-2 space-y-0.5">
+      <a href="#" class="flex h-8 items-center rounded px-3 text-slate-700 hover:bg-slate-100">Dashboard</a>
+      <a href="#" aria-current="page" class="flex h-8 items-center rounded px-3 bg-blue-50 font-medium text-blue-700">Roster</a>
+      <a href="#" class="flex h-8 items-center rounded px-3 text-slate-700 hover:bg-slate-100">Staff</a>
+      <a href="#" class="flex h-8 items-center rounded px-3 text-slate-700 hover:bg-slate-100">Time off</a>
+      <a href="#" class="flex h-8 items-center rounded px-3 text-slate-700 hover:bg-slate-100">Timesheets</a>
+      <a href="#" class="flex h-8 items-center rounded px-3 text-slate-700 hover:bg-slate-100">Settings</a>
+    </nav>
+  </aside>
+
+  <div class="min-w-0 flex-1 flex flex-col">
+    <header class="h-14 flex items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
+      <span class="text-slate-600">Oxford Street store</span>
+      <span class="text-slate-600">Priya Nair · Store manager</span>
+    </header>
+
+    <main id="main" class="p-4 sm:p-6 space-y-4 min-w-0">
+      <div>
+        <nav aria-label="Breadcrumb" class="text-xs text-slate-600 mb-1">Stores / Oxford Street / Roster</nav>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <h1 class="text-xl font-semibold">Weekly roster</h1>
+            <span id="weekStatus"></span>
+          </div>
+          <div class="flex items-center gap-2 noprint">
+            <button id="copyPrev" class="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">Copy previous week</button>
+            <div class="relative">
+              <button id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="More roster actions" class="h-8 w-8 rounded border border-slate-300 bg-white hover:bg-slate-50">⋯</button>
+              <div id="moreMenu" hidden role="menu" class="absolute right-0 z-30 mt-1 w-44 rounded-md border border-slate-200 bg-white py-1 shadow-md">
+                <button role="menuitem" id="exportCsv" class="block h-8 w-full px-3 text-left hover:bg-slate-50">Export CSV</button>
+                <button role="menuitem" id="clearWeek" class="block h-8 w-full px-3 text-left text-red-700 hover:bg-red-50">Clear week…</button>
+              </div>
+            </div>
+            <button id="publishBtn" class="h-8 rounded bg-blue-700 px-4 font-medium text-white hover:bg-blue-800">Publish week</button>
+          </div>
+        </div>
+        <p id="summary" class="mt-1 text-slate-600"></p>
+        <p id="pubInfo" class="text-xs text-slate-600"></p>
+      </div>
+
+      <!-- toolbar -->
+      <div class="flex flex-wrap items-center gap-2 noprint">
+        <button id="today" class="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">This week</button>
+        <button id="prev" aria-label="Previous week" class="h-8 w-8 rounded border border-slate-300 bg-white hover:bg-slate-50">‹</button>
+        <button id="next" aria-label="Next week" class="h-8 w-8 rounded border border-slate-300 bg-white hover:bg-slate-50">›</button>
+        <h2 id="range" tabindex="-1" class="px-2 text-base font-semibold"></h2>
+        <div class="mx-1 inline-flex rounded border border-slate-300 bg-white p-0.5" role="group" aria-label="View">
+          <button id="vGrid" class="h-7 rounded-sm px-3">Grid</button>
+          <button id="vList" class="h-7 rounded-sm px-3">List</button>
+        </div>
+        <label class="sr-only" for="q">Search staff</label>
+        <input id="q" type="search" placeholder="Search staff" class="h-8 w-44 rounded border border-slate-300 bg-white px-2">
+        <label class="sr-only" for="role">Role</label>
+        <select id="role" class="h-8 rounded border border-slate-300 bg-white px-2">
+          <option value="">All roles</option>
+        </select>
+      </div>
+      <div id="chips" class="flex flex-wrap items-center gap-2 noprint" hidden></div>
+
+      <div id="issues" class="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900" hidden></div>
+
+      <div id="live" role="status" class="sr-only"></div>
+
+      <!-- states -->
+      <section id="loading" hidden aria-label="Loading roster" class="rounded-md border border-slate-200 bg-white p-4 space-y-2">
+        <div class="h-8 sk rounded"></div><div class="h-10 sk rounded"></div><div class="h-10 sk rounded"></div><div class="h-10 sk rounded"></div><div class="h-10 sk rounded"></div><div class="h-10 sk rounded"></div>
+      </section>
+      <section id="error" hidden role="alert" class="rounded-md border border-red-300 bg-white p-6 text-center">
+        <p class="font-medium text-red-700">Couldn't load the roster</p>
+        <p class="mt-1 text-slate-600">The shifts for this week didn't load. Nothing has been changed.</p>
+        <button id="retry" class="mt-3 h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">Retry</button>
+      </section>
+      <section id="empty" hidden class="rounded-md border border-slate-200 bg-white p-8 text-center">
+        <p class="font-medium">No shifts planned for this week</p>
+        <p id="emptySub" class="mt-1 text-slate-600">Start from last week's pattern, or select a cell in the grid to add shifts.</p>
+        <div class="mt-3 flex justify-center gap-2">
+          <button id="emptyCopy" class="h-8 rounded bg-blue-700 px-3 font-medium text-white hover:bg-blue-800">Copy previous week</button>
+          <button id="emptyStart" class="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">Show empty grid</button>
+        </div>
+      </section>
+      <section id="noresults" hidden class="rounded-md border border-slate-200 bg-white p-8 text-center">
+        <p class="font-medium">No staff match these filters</p>
+        <button id="clearFilters" class="mt-3 h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">Clear filters</button>
+      </section>
+
+      <section id="data" hidden>
+        <div id="gridWrap" class="overflow-x-auto rounded-md border border-slate-200 bg-white"></div>
+        <div id="listWrap" class="overflow-x-auto rounded-md border border-slate-200 bg-white" hidden></div>
+        <ul id="legend" class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600" aria-label="Legend"></ul>
+        <p class="mt-2 text-xs text-slate-600">Paid hours = shift length minus a 30-minute unpaid break on shifts over 6 hours. Minimum staffing: 5 on Mon–Fri, 6 on Sat, 4 on Sun. Rest between shifts: at least 11 hours.</p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- shift panel -->
+<div id="panelBack" hidden class="fixed inset-0 z-40 bg-slate-900/30"></div>
+<div id="panel" hidden role="dialog" aria-modal="true" aria-labelledby="pTitle" class="fixed right-0 top-0 z-50 flex h-full w-full max-w-sm flex-col border-l border-slate-200 bg-white shadow-lg">
+  <form id="pForm" class="flex h-full flex-col" novalidate>
+    <div class="border-b border-slate-200 p-4">
+      <h2 id="pTitle" class="text-base font-semibold"></h2>
+      <p id="pSub" class="text-slate-600"></p>
+    </div>
+    <div class="flex-1 space-y-4 overflow-y-auto p-4">
+      <div id="pErr" role="alert" class="rounded border border-red-300 bg-red-50 p-2 text-red-800" hidden></div>
+      <div id="pLeave" hidden class="rounded border border-slate-200 bg-slate-50 p-3 text-slate-700"></div>
+      <div id="pFields" class="space-y-4">
+        <label class="block"><span class="font-medium">Shift type *</span>
+          <select id="fType" class="mt-1 block h-8 w-full rounded border border-slate-300 px-2">
+            <option value="open">Opening (07:00–15:00)</option>
+            <option value="mid">Mid (10:00–18:00)</option>
+            <option value="close">Closing (14:00–22:00)</option>
+            <option value="custom">Custom times</option>
+            <option value="off">Day off</option>
+          </select>
+        </label>
+        <label class="block"><span class="font-medium">Start *</span>
+          <input id="fStart" type="time" class="mt-1 block h-8 w-32 rounded border border-slate-300 px-2">
+        </label>
+        <label class="block"><span class="font-medium">End *</span>
+          <input id="fEnd" type="time" class="mt-1 block h-8 w-32 rounded border border-slate-300 px-2">
+          <span id="fEndErr" class="mt-1 block text-red-700" hidden></span>
+        </label>
+        <p id="pHours" class="text-slate-600 tnum"></p>
+      </div>
+      <p id="pChanged" class="text-xs text-slate-600"></p>
+    </div>
+    <div class="sticky bottom-0 flex items-center gap-2 border-t border-slate-200 bg-white p-3">
+      <button type="button" id="pRemove" class="mr-auto h-8 rounded px-3 text-red-700 hover:bg-red-50">Remove shift</button>
+      <button type="button" id="pCancel" class="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">Cancel</button>
+      <button type="submit" id="pSave" class="h-8 rounded bg-blue-700 px-4 font-medium text-white hover:bg-blue-800">Save shift</button>
+    </div>
+  </form>
+</div>
+
+<!-- confirm dialog -->
+<div id="dlgBack" hidden class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/30 p-4">
+  <div id="dlg" role="alertdialog" aria-modal="true" aria-labelledby="dTitle" aria-describedby="dBody" class="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-lg">
+    <h2 id="dTitle" class="text-base font-semibold"></h2>
+    <div id="dBody" class="mt-2 text-slate-700"></div>
+    <div class="mt-4 flex justify-end gap-2">
+      <button id="dCancel" class="h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50">Cancel</button>
+      <button id="dOk" class="h-8 rounded px-4 font-medium text-white"></button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" hidden class="fixed bottom-4 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-3 rounded-md border border-slate-200 bg-white px-4 py-2 shadow-md">
+  <span id="toastMsg"></span><button id="toastUndo" class="font-medium text-blue-700 underline" hidden>Undo</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+const TODAY = '2026-12-09';
+const USER = 'Priya Nair';
+const DAYN = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const HOLIDAYS = {'2026-12-25':'Christmas Day','2026-12-26':'Boxing Day','2027-01-01':"New Year's Day"};
+const MIN_STAFF = [5,5,5,5,5,6,4];
+const TYPES = {
+  open:{label:'Opening',short:'Open',s:'07:00',e:'15:00'},
+  mid:{label:'Mid',short:'Mid',s:'10:00',e:'18:00'},
+  close:{label:'Closing',short:'Close',s:'14:00',e:'22:00'},
+  custom:{label:'Custom',short:'Shift'},
+  leave:{label:'Annual leave'},
+  leavep:{label:'Annual leave (pending)'}
+};
+const STAFF = [
+  {id:1,name:'Priya Nair',role:'Store manager',h:40,p:'OOOOO--'},
+  {id:2,name:'Tom Hughes',role:'Supervisor',h:40,p:'CC--CCC'},
+  {id:3,name:'Aisha Rahman',role:'Supervisor',h:40,p:'MMM--OO'},
+  {id:4,name:'Marcus Lee',role:'Sales assistant',h:32,p:'-OOCC-M'},
+  {id:5,name:'Chloe Dubois',role:'Sales assistant',h:24,p:'M-PP-MM'},
+  {id:6,name:'Daniel Okafor',role:'Cashier',h:32,p:'O-OC-C-'},
+  {id:7,name:'Sofia Marino',role:'Cashier',h:24,p:'--C-MM-'},
+  {id:8,name:'Ben Carter',role:'Stockroom',h:40,p:'OOO-OO-'},
+  {id:9,name:'Hannah Wells',role:'Stockroom',h:24,p:'-M-M-C-'},
+  {id:10,name:'Jamal Idris',role:'Sales assistant',h:16,p:'----CC-'}
+];
+const ROLES = [...new Set(STAFF.map(s=>s.role))];
+
+/* ---------- date helpers ---------- */
+const pad = n => String(n).padStart(2,'0');
+const iso = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse = s => new Date(s+'T00:00:00');
+const addDays = (s,n) => { const d=parse(s); d.setDate(d.getDate()+n); return iso(d); };
+const monday = s => { const d=parse(s); d.setDate(d.getDate()-((d.getDay()+6)%7)); return iso(d); };
+const dmy = s => { const d=parse(s); return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear(); };
+const longDay = s => { const d=parse(s); return DAYN[(d.getDay()+6)%7]+' '+d.getDate()+' '+MONTHS[d.getMonth()]; };
+const rangeText = w => { const a=parse(w), b=parse(addDays(w,6)); return a.getMonth()===b.getMonth() ? a.getDate()+'–'+b.getDate()+' '+MONTHS[b.getMonth()]+' '+b.getFullYear() : a.getDate()+' '+MONTHS[a.getMonth()].slice(0,3)+' – '+b.getDate()+' '+MONTHS[b.getMonth()].slice(0,3)+' '+b.getFullYear(); };
+const mins = t => { const [h,m]=t.split(':').map(Number); return h*60+m; };
+const num1 = new Intl.NumberFormat('en-GB',{minimumFractionDigits:1,maximumFractionDigits:1});
+function paid(c){ if(!c||c.t==='leave'||c.t==='leavep') return 0; const d=(mins(c.e)-mins(c.s))/60; return d>6?d-0.5:d; }
+
+/* ---------- data ---------- */
+const store = {};      // weekISO -> {cells:{staffId:[7]}, status, publishedBy, publishedAt, changed}
+const FIRST = '2026-12-07', LAST_FILLED = '2026-12-28';
+function build(w, shift){
+  const cells = {};
+  const rot = {O:'M',M:'C',C:'O'};
+  STAFF.forEach(s=>{
+    cells[s.id] = s.p.split('').map((ch,i)=>{
+      if(ch==='-') return null;
+      if(ch==='P') return {t:'leavep',s:'',e:''};
+      if(ch==='L') return {t:'leave',s:'',e:''};
+      let c = ch; for(let k=0;k<shift;k++) c = rot[c];
+      const t = {O:'open',M:'mid',C:'close'}[c];
+      return {t, s:TYPES[t].s, e:TYPES[t].e};
+    });
+  });
+  return cells;
+}
+function getWeek(w){
+  if(!store[w]){
+    const idx = Math.round((parse(w)-parse(FIRST))/604800000);
+    if(w<FIRST || w>LAST_FILLED){ store[w]={cells:emptyCells(),status:'draft',changed:false}; }
+    else {
+      const cells = build(w, ((idx%3)+3)%3);
+      if(idx>0) STAFF.forEach(s=>{ cells[s.id]=cells[s.id].map(c=>c&&c.t==='leavep'?(idx===1?c:null):c); });
+      store[w]={cells,status:idx===0?'published':'draft',publishedBy:idx===0?'Priya Nair':'',publishedAt:idx===0?'03/12/2026 16:20':'',changed:false};
+      if(idx===0) store[w].cells[3][2]=null;
+    }
+  }
+  return store[w];
+}
+function emptyCells(){ const c={}; STAFF.forEach(s=>c[s.id]=Array(7).fill(null)); return c; }
+const hasShifts = wk => STAFF.some(s=>wk.cells[s.id].some(c=>c&&c.t!=='leave'&&c.t!=='leavep'));
+
+/* ---------- state ---------- */
+const params = new URLSearchParams(location.search);
+let week = monday(params.get('date')||'2026-12-14');
+let view = params.get('view')==='list'?'list':'grid';
+let fRole = params.get('role')||'', fQ = params.get('q')||'';
+let force = params.get('state');   // empty | error | loading
+let loaded = false, showEmptyGrid = false, snapshot = null, editing = null, dirtyPanel = false;
+const $ = id => document.getElementById(id);
+
+function syncUrl(){
+  const p = new URLSearchParams();
+  p.set('date',week); p.set('view',view);
+  if(fRole) p.set('role',fRole); if(fQ) p.set('q',fQ); if(force) p.set('state',force);
+  history.replaceState(null,'','?'+p.toString());
+}
+function announce(m){ $('live').textContent=''; setTimeout(()=>$('live').textContent=m,30); }
+let toastT;
+function toast(msg, undo){
+  $('toastMsg').textContent = msg; $('toastUndo').hidden = !undo; $('toast').hidden=false;
+  $('toastUndo').onclick = ()=>{ undo(); $('toast').hidden=true; };
+  clearTimeout(toastT); toastT=setTimeout(()=>$('toast').hidden=true, 7000);
+  announce(msg);
+}
+const cloneWeek = wk => JSON.parse(JSON.stringify(wk));
+
+/* ---------- analysis ---------- */
+function analyse(wk){
+  const issues=[]; const counts=Array(7).fill(0); const dayHours=Array(7).fill(0);
+  STAFF.forEach(s=>{
+    const row = wk.cells[s.id]; let tot=0;
+    row.forEach((c,i)=>{ if(c&&c.t!=='leave'&&c.t!=='leavep'){counts[i]++; dayHours[i]+=paid(c); tot+=paid(c);} });
+    if(tot>s.h) issues.push({k:'hours',msg:s.name+' is planned for '+num1.format(tot)+' h, over the contracted '+s.h+' h'});
+    for(let i=0;i<6;i++){
+      const a=row[i], b=row[i+1];
+      if(a&&b&&a.e&&b.s){ const rest=(1440-mins(a.e))+mins(b.s); if(rest<660) issues.push({k:'rest',msg:s.name+' has only '+Math.floor(rest/60)+' h '+(rest%60?rest%60+' min':'')+' rest between '+DAYN[i]+' and '+DAYN[i+1]}); }
+    }
+  });
+  counts.forEach((n,i)=>{ if(n<MIN_STAFF[i]) issues.push({k:'cover',msg:DAYN[i]+' '+parse(addDays(week,i)).getDate()+': '+n+' of minimum '+MIN_STAFF[i]+' staff'}); });
+  return {issues,counts,dayHours};
+}
+function totalShifts(wk){ let n=0; STAFF.forEach(s=>wk.cells[s.id].forEach(c=>{if(c&&c.t!=='leave'&&c.t!=='leavep')n++;})); return n; }
+function totalHours(wk){ let h=0; STAFF.forEach(s=>wk.cells[s.id].forEach(c=>h+=paid(c))); return h; }
+
+/* ---------- render ---------- */
+function badge(text,tone){
+  const m={neutral:'bg-slate-100 text-slate-700',info:'bg-blue-50 text-blue-800',success:'bg-green-50 text-green-800',warning:'bg-amber-50 text-amber-900',danger:'bg-red-50 text-red-800'};
+  return '<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium '+m[tone]+'">'+text+'</span>';
+}
+function filteredStaff(){
+  return STAFF.filter(s=>(!fRole||s.role===fRole)&&(!fQ||s.name.toLowerCase().includes(fQ.toLowerCase())));
+}
+function cellInner(c){
+  if(!c) return '<span class="text-slate-500">Off</span>';
+  if(c.t==='leave') return '<span class="font-medium">Annual leave</span>';
+  if(c.t==='leavep') return '<span class="font-medium">Leave · Pending</span>';
+  const t = TYPES[c.t];
+  return '<span class="font-medium">'+t.short+'</span> <span class="tnum">'+c.s+'–'+c.e+'</span>';
+}
+function cellClass(c){
+  if(!c) return 'border border-transparent text-slate-500 hover:border-slate-300 hover:bg-slate-50';
+  if(c.t==='leave') return 'border border-slate-300 bg-slate-100 text-slate-800';
+  if(c.t==='leavep') return 'border border-dashed border-slate-500 bg-white text-slate-800';
+  return 'border border-blue-200 bg-blue-50 text-blue-900 hover:bg-blue-100';
+}
+function cellLabel(s,i,c){
+  const d=longDay(addDays(week,i)); let w;
+  if(!c) w='day off, add shift';
+  else if(c.t==='leave') w='annual leave, approved';
+  else if(c.t==='leavep') w='annual leave, pending approval';
+  else w=TYPES[c.t].label+' shift '+c.s+' to '+c.e+', edit';
+  return s.name+', '+d+', '+w;
+}
+function render(){
+  syncUrl();
+  const wk = getWeek(week);
+  $('range').textContent = rangeText(week);
+  $('vGrid').className = 'h-7 rounded-sm px-3 '+(view==='grid'?'bg-blue-700 text-white':'hover:bg-slate-100');
+  $('vList').className = 'h-7 rounded-sm px-3 '+(view==='list'?'bg-blue-700 text-white':'hover:bg-slate-100');
+  $('vGrid').setAttribute('aria-pressed',view==='grid'); $('vList').setAttribute('aria-pressed',view==='list');
+  $('q').value = fQ; $('role').value = fRole;
+
+  ['loading','error','empty','noresults','data'].forEach(x=>$(x).hidden=true);
+  $('issues').hidden = true; $('chips').hidden = true;
+
+  // header status
+  const st = wk.status==='published' ? (wk.changed?badge('Published · unpublished changes','warning'):badge('Published','success')) : badge('Draft','neutral');
+  $('weekStatus').innerHTML = st;
+  $('publishBtn').textContent = wk.status==='published' ? 'Republish week' : 'Publish week';
+  $('publishBtn').disabled = false;
+  const prev = store[addDays(week,-7)]||getWeek(addDays(week,-7));
+  $('copyPrev').disabled = !hasShifts(prev);
+  $('copyPrev').title = hasShifts(prev)?'':'Last week has no shifts to copy';
+  $('copyPrev').className = 'h-8 rounded border border-slate-300 bg-white px-3 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-500 disabled:bg-slate-100';
+  $('pubInfo').textContent = wk.status==='published' ? 'Published by '+wk.publishedBy+' on '+wk.publishedAt+(wk.changed?' · changes since then are not visible to staff':'') : 'Not published · staff cannot see this week yet';
+
+  if(force==='loading' || !loaded){ $('loading').hidden=false; $('summary').textContent='Loading…'; $('publishBtn').disabled=true; return; }
+  if(force==='error'){ $('error').hidden=false; $('summary').textContent=''; $('publishBtn').disabled=true; return; }
+
+  const empty = force==='empty' || (!hasShifts(wk) && !showEmptyGrid);
+  if(empty){
+    $('empty').hidden=false; $('summary').textContent='0 shifts planned';
+    $('publishBtn').disabled=true; $('publishBtn').title='Add shifts before publishing';
+    $('emptyCopy').disabled = !hasShifts(prev);
+    $('emptyCopy').className='h-8 rounded px-3 font-medium text-white '+(hasShifts(prev)?'bg-blue-700 hover:bg-blue-800':'bg-slate-500 cursor-not-allowed');
+    $('emptySub').textContent = hasShifts(prev) ? "Start from last week's pattern, or show the empty grid and add shifts yourself." : "Last week has nothing to copy. Show the empty grid and add shifts yourself.";
+    return;
+  }
+  $('publishBtn').title='';
+  const staff = filteredStaff();
+  const A = analyse(wk);
+  $('summary').textContent = STAFF.length+' staff · '+totalShifts(wk)+' shifts · '+num1.format(totalHours(wk))+' paid hours · '+A.issues.length+' '+(A.issues.length===1?'issue':'issues');
+
+  if(A.issues.length){
+    $('issues').hidden=false;
+    $('issues').innerHTML = '<p class="font-medium">'+A.issues.length+' '+(A.issues.length===1?'issue':'issues')+' to review before publishing</p><ul class="mt-1 list-disc pl-5">'+A.issues.map(i=>'<li>'+i.msg+'</li>').join('')+'</ul>';
+  }
+  // chips
+  if(fRole||fQ){
+    $('chips').hidden=false;
+    $('chips').innerHTML = (fRole?'<span class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white py-0.5 pl-3 pr-1">Role: '+fRole+'<button data-chip="role" aria-label="Remove role filter" class="h-6 w-6 rounded-full hover:bg-slate-100">×</button></span>':'')
+      +(fQ?'<span class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white py-0.5 pl-3 pr-1">Name: '+fQ.replace(/</g,'&lt;')+'<button data-chip="q" aria-label="Remove name filter" class="h-6 w-6 rounded-full hover:bg-slate-100">×</button></span>':'')
+      +'<button id="clearAll" class="h-8 px-2 text-blue-700 underline">Clear all</button>';
+    $('clearAll').onclick=clearFilters;
+    $('chips').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{ if(b.dataset.chip==='role')fRole=''; else fQ=''; render(); });
+  }
+  if(!staff.length){ $('noresults').hidden=false; return; }
+
+  $('data').hidden=false;
+  $('gridWrap').hidden = view!=='grid'; $('listWrap').hidden = view!=='list';
+  $('legend').innerHTML = [
+    '<li class="flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm border border-blue-200 bg-blue-50"></span>Shift</li>',
+    '<li class="flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm border border-slate-300 bg-slate-100"></span>Approved leave</li>',
+    '<li class="flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm border border-dashed border-slate-500 bg-white"></span>Pending leave</li>',
+    '<li class="flex items-center gap-1.5"><span class="inline-block h-3 w-5 rounded-sm border border-slate-200 bg-slate-50"></span>Weekend or public holiday</li>',
+    '<li>Today is marked "Today"</li>'
+  ].join('');
+  view==='grid' ? renderGrid(wk,staff,A) : renderList(wk,staff);
+}
+
+function renderGrid(wk,staff,A){
+  const days = DAYN.map((n,i)=>{ const d=addDays(week,i); return {d,i,n,num:parse(d).getDate(),today:d===TODAY,hol:HOLIDAYS[d],we:i>=5}; });
+  let h = '<table class="w-full min-w-[1080px] border-collapse" role="grid" aria-label="Roster for '+rangeText(week)+'"><thead><tr class="border-b border-slate-200 text-left">';
+  h += '<th scope="col" class="stick h-12 bg-white px-3 font-medium">Staff</th><th scope="col" class="h-12 bg-white px-3 font-medium">Role</th>';
+  days.forEach(d=>{
+    const bg = d.we||d.hol?'bg-slate-50':'bg-white';
+    h += '<th scope="col" class="h-12 px-2 font-medium '+bg+'" '+(d.today?'aria-current="date"':'')+'><div>'+d.n+' '+d.num+(d.today?' <span class="ml-1 rounded-full bg-blue-700 px-2 py-0.5 text-xs font-medium text-white">Today</span>':'')+'</div>'+(d.hol?'<div class="text-xs font-normal text-slate-600">'+d.hol+'</div>':'')+'</th>';
+  });
+  h += '<th scope="col" class="h-12 bg-white px-3 text-right font-medium">Paid hours</th></tr></thead><tbody>';
+  staff.forEach(s=>{
+    const row = wk.cells[s.id]; const tot = row.reduce((a,c)=>a+paid(c),0);
+    const over = tot>s.h;
+    h += '<tr class="border-b border-slate-100 h-12"><th scope="row" class="stick whitespace-nowrap bg-white px-3 text-left font-medium">'+s.name+'</th><td class="whitespace-nowrap px-3 text-slate-600">'+s.role+'</td>';
+    row.forEach((c,i)=>{
+      const d=days[i]; const bg = d.we||d.hol?'bg-slate-50':'';
+      h += '<td class="px-1 py-1 '+bg+'"><button type="button" data-s="'+s.id+'" data-i="'+i+'" tabindex="-1" aria-label="'+cellLabel(s,i,c)+'" class="cellbtn h-9 w-full whitespace-nowrap rounded px-2 text-left text-xs '+cellClass(c)+'">'+cellInner(c)+'</button></td>';
+    });
+    h += '<td class="whitespace-nowrap px-3 text-right tnum '+(over?'text-red-700 font-medium':'')+'">'+num1.format(tot)+' / '+s.h+(over?' <span class="sr-only">over contracted hours</span>':'')+'</td></tr>';
+  });
+  // footer
+  h += '</tbody><tfoot><tr class="h-10 border-t border-slate-200 bg-slate-50"><th scope="row" colspan="2" class="stick bg-slate-50 px-3 text-left font-medium">Staff working</th>';
+  A.counts.forEach((n,i)=>{
+    const low = n<MIN_STAFF[i];
+    h += '<td class="px-2 tnum">'+(low?badge('Under minimum · '+n+' of '+MIN_STAFF[i],'warning'):'<span>'+n+' of '+STAFF.length+'</span> <span class="text-xs text-slate-600">(min '+MIN_STAFF[i]+')</span>')+'</td>';
+  });
+  h += '<td></td></tr><tr class="h-10 border-t border-slate-200 bg-slate-50"><th scope="row" colspan="2" class="stick bg-slate-50 px-3 text-left font-medium">Paid hours</th>';
+  A.dayHours.forEach(x=>h+='<td class="px-2 tnum">'+num1.format(x)+'</td>');
+  h += '<td class="px-3 text-right tnum font-medium">'+num1.format(A.dayHours.reduce((a,b)=>a+b,0))+'</td></tr></tfoot></table>';
+  $('gridWrap').innerHTML = h;
+  const btns = [...$('gridWrap').querySelectorAll('.cellbtn')];
+  if(btns[0]) btns[0].tabIndex=0;
+  btns.forEach(b=>{
+    b.onclick=()=>openPanel(+b.dataset.s,+b.dataset.i,b);
+    b.onfocus=()=>{ btns.forEach(x=>x.tabIndex=-1); b.tabIndex=0; };
+    b.onkeydown=e=>{
+      const nStaff=staff.length; const si=staff.findIndex(s=>s.id===+b.dataset.s); let ci=+b.dataset.i, ri=si;
+      if(e.key==='ArrowRight')ci++; else if(e.key==='ArrowLeft')ci--; else if(e.key==='ArrowDown')ri++; else if(e.key==='ArrowUp')ri--; else if(e.key==='Home')ci=0; else if(e.key==='End')ci=6; else return;
+      e.preventDefault();
+      if(ci<0||ci>6||ri<0||ri>=nStaff) return;
+      const t=$('gridWrap').querySelector('[data-s="'+staff[ri].id+'"][data-i="'+ci+'"]'); if(t)t.focus();
+    };
+  });
+}
+
+function renderList(wk,staff){
+  let h='<table class="w-full min-w-[720px] border-collapse"><thead><tr class="border-b border-slate-200 text-left"><th scope="col" class="h-10 px-3 font-medium">Date</th><th scope="col" class="px-3 font-medium">Staff</th><th scope="col" class="px-3 font-medium">Role</th><th scope="col" class="px-3 font-medium">Shift</th><th scope="col" class="px-3 font-medium">Time</th><th scope="col" class="px-3 text-right font-medium">Paid hours</th><th scope="col" class="px-3 font-medium">Status</th></tr></thead><tbody>';
+  let any=false;
+  for(let i=0;i<7;i++){
+    const d=addDays(week,i); const rows=staff.map(s=>({s,c:wk.cells[s.id][i]})).filter(r=>r.c);
+    h+='<tr class="bg-slate-50"><th scope="rowgroup" colspan="7" class="h-9 px-3 text-left font-medium">'+longDay(d)+' · '+dmy(d)+(d===TODAY?' · Today':'')+(HOLIDAYS[d]?' · '+HOLIDAYS[d]:'')+'</th></tr>';
+    if(!rows.length) h+='<tr class="h-10 border-b border-slate-100"><td colspan="7" class="px-3 text-slate-600">No shifts</td></tr>';
+    rows.forEach(({s,c})=>{
+      any=true;
+      const lv=c.t==='leave'||c.t==='leavep';
+      h+='<tr class="h-10 border-b border-slate-100"><td class="px-3 tnum">'+dmy(d)+'</td><td class="px-3 font-medium whitespace-nowrap">'+s.name+'</td><td class="px-3 whitespace-nowrap text-slate-600">'+s.role+'</td><td class="px-3">'+TYPES[c.t].label+'</td><td class="px-3 tnum">'+(lv?'—':c.s+'–'+c.e)+'</td><td class="px-3 text-right tnum">'+(lv?'—':num1.format(paid(c)))+'</td><td class="px-3">'+(c.t==='leavep'?badge('Pending','info'):c.t==='leave'?badge('Approved','success'):badge('Planned','neutral'))+'</td></tr>';
+    });
+  }
+  $('listWrap').innerHTML=h+'</tbody></table>';
+}
+
+/* ---------- panel ---------- */
+let panelOpener=null;
+function openPanel(sid,i,opener){
+  const wk=getWeek(week); const s=STAFF.find(x=>x.id===sid); const c=wk.cells[sid][i];
+  editing={sid,i}; panelOpener=opener; dirtyPanel=false;
+  $('pTitle').textContent = s.name; $('pSub').textContent = longDay(addDays(week,i))+' · '+dmy(addDays(week,i))+' · '+s.role;
+  $('pErr').hidden=true; $('fEndErr').hidden=true;
+  const lv = c && (c.t==='leave'||c.t==='leavep');
+  $('pLeave').hidden=!lv; $('pFields').hidden=lv; $('pSave').hidden=lv; $('pRemove').hidden = lv || !c;
+  if(lv) $('pLeave').innerHTML = '<p class="font-medium">'+TYPES[c.t].label+'</p><p class="mt-1">Leave is approved in Time off, so it can\'t be changed here.'+(c.t==='leavep'?' This request is pending approval.':'')+'</p>';
+  $('fType').value = c ? c.t : 'off'; $('fStart').value = c?c.s:''; $('fEnd').value = c?c.e:'';
+  syncFields();
+  $('pChanged').textContent = c ? 'Last changed by '+(wk.changed?USER+' today':'Priya Nair on 03/12/2026')+'.' : '';
+  $('panelBack').hidden=false; $('panel').hidden=false;
+  (lv?$('pCancel'):$('fType')).focus();
+}
+function syncFields(){
+  const t=$('fType').value;
+  if(TYPES[t]&&TYPES[t].s&&t!=='custom'){ $('fStart').value=TYPES[t].s; $('fEnd').value=TYPES[t].e; }
+  if(t==='off'){ $('fStart').value=''; $('fEnd').value=''; }
+  const custom=t==='custom', off=t==='off';
+  $('fStart').disabled=!custom; $('fEnd').disabled=!custom;
+  $('fStart').parentElement.hidden=off; $('fEnd').parentElement.hidden=off;
+  const c={t,s:$('fStart').value,e:$('fEnd').value};
+  $('pHours').textContent = off?'Day off · 0.0 paid hours':(c.s&&c.e&&mins(c.e)>mins(c.s)?'Paid hours: '+num1.format(paid(c)):'');
+}
+function closePanel(){ $('panel').hidden=true; $('panelBack').hidden=true; dirtyPanel=false; if(panelOpener&&document.body.contains(panelOpener)) panelOpener.focus(); }
+$('fType').onchange=()=>{dirtyPanel=true; syncFields();};
+['fStart','fEnd'].forEach(id=>$(id).oninput=()=>{dirtyPanel=true; syncFields();});
+$('pCancel').onclick=closePanel; $('panelBack').onclick=closePanel;
+$('panel').addEventListener('keydown',e=>{ if(e.key==='Escape') closePanel(); });
+function mutate(msg, fn){
+  const wk=getWeek(week); const snap=cloneWeek(wk);
+  fn(wk); if(wk.status==='published') wk.changed=true;
+  render();
+  toast(msg, ()=>{ store[week]=snap; render(); announce('Change undone'); });
+}
+$('pForm').onsubmit=e=>{
+  e.preventDefault(); if(!editing) return;
+  const t=$('fType').value; const s=STAFF.find(x=>x.id===editing.sid);
+  $('fEndErr').hidden=true;
+  if(t!=='off'){
+    if(!$('fStart').value||!$('fEnd').value||mins($('fEnd').value)<=mins($('fStart').value)){
+      $('fEndErr').textContent='End time must be after the start time.'; $('fEndErr').hidden=false;
+      $('pErr').textContent='1 error: end time must be after the start time.'; $('pErr').hidden=false; $('fEnd').disabled=false; $('fEnd').focus(); return;
+    }
+  }
+  const {sid,i}=editing; const label=s.name+' · '+longDay(addDays(week,i));
+  closePanel();
+  mutate('Shift saved for '+label, wk=>{ wk.cells[sid][i] = t==='off'?null:{t,s:$('fStart').value,e:$('fEnd').value}; });
+};
+$('pRemove').onclick=()=>{
+  const {sid,i}=editing; const s=STAFF.find(x=>x.id===sid); closePanel();
+  mutate('Shift removed for '+s.name+' · '+longDay(addDays(week,i)), wk=>{ wk.cells[sid][i]=null; });
+};
+
+/* ---------- dialog ---------- */
+let dlgOpener=null;
+function confirmDlg(o){
+  dlgOpener=document.activeElement;
+  $('dTitle').textContent=o.title; $('dBody').innerHTML=o.body; $('dOk').textContent=o.ok;
+  $('dOk').className='h-8 rounded px-4 font-medium text-white '+(o.danger?'bg-red-700 hover:bg-red-800':'bg-blue-700 hover:bg-blue-800');
+  $('dlgBack').hidden=false; $('dCancel').focus();
+  const close=()=>{ $('dlgBack').hidden=true; if(dlgOpener) dlgOpener.focus(); };
+  $('dCancel').onclick=close;
+  $('dOk').onclick=()=>{ close(); o.run(); };
+  $('dlgBack').onkeydown=e=>{ if(e.key==='Escape') close(); if(e.key==='Tab'){ const f=[$('dCancel'),$('dOk')]; const i=f.indexOf(document.activeElement); e.preventDefault(); f[(i+(e.shiftKey?-1:1)+2)%2].focus(); } };
+}
+
+/* ---------- actions ---------- */
+function clearFilters(){ fRole=''; fQ=''; render(); }
+$('clearFilters').onclick=clearFilters;
+$('publishBtn').onclick=()=>{
+  const wk=getWeek(week); const A=analyse(wk); const who=STAFF.filter(s=>wk.cells[s.id].some(c=>c&&c.t!=='leave'&&c.t!=='leavep')).length;
+  confirmDlg({
+    title:(wk.status==='published'?'Republish':'Publish')+' roster for '+rangeText(week)+'?',
+    body:'<p>'+who+' staff will see their shifts for this week.</p>'+(A.issues.length?'<p class="mt-2 font-medium text-amber-900">'+A.issues.length+' '+(A.issues.length===1?'issue is':'issues are')+' still open:</p><ul class="mt-1 list-disc pl-5 text-slate-700">'+A.issues.slice(0,4).map(i=>'<li>'+i.msg+'</li>').join('')+(A.issues.length>4?'<li>and '+(A.issues.length-4)+' more</li>':'')+'</ul>':'<p class="mt-2">No issues found.</p>'),
+    ok:A.issues.length?'Publish anyway':'Publish', run:()=>{
+      wk.status='published'; wk.changed=false; wk.publishedBy=USER;
+      const n=new Date(); wk.publishedAt='today, '+pad(n.getHours())+':'+pad(n.getMinutes());
+      render(); toast('Roster for '+rangeText(week)+' published');
+    }});
+};
+function copyPrev(){
+  const pw=getWeek(addDays(week,-7)); const wk=getWeek(week); const snap=cloneWeek(wk);
+  STAFF.forEach(s=>{ wk.cells[s.id]=pw.cells[s.id].map(c=>c&&c.t!=='leave'&&c.t!=='leavep'?{...c}:null); });
+  showEmptyGrid=true; if(wk.status==='published') wk.changed=true; render();
+  toast('Copied shifts from '+rangeText(addDays(week,-7))+' (approved leave is not copied)', ()=>{ store[week]=snap; render(); });
+}
+function doCopy(){
+  const wk=getWeek(week);
+  if(hasShifts(wk)) confirmDlg({title:'Replace shifts for '+rangeText(week)+'?',body:'<p>This replaces all current shifts in this week with last week\'s. You can undo it straight after.</p>',ok:'Replace shifts',danger:true,run:copyPrev});
+  else copyPrev();
+}
+$('copyPrev').onclick=doCopy; $('emptyCopy').onclick=()=>{ if(!$('emptyCopy').disabled) doCopy(); };
+$('emptyStart').onclick=()=>{ showEmptyGrid=true; render(); };
+$('clearWeek').onclick=()=>{
+  closeMenu();
+  confirmDlg({title:'Clear all shifts for '+rangeText(week)+'?',body:'<p>All planned shifts in this week will be removed. Approved and pending leave stays.'+(getWeek(week).status==='published'?' This week is published; staff keep seeing it until you republish.':'')+'</p>',ok:'Clear week',danger:true,run:()=>{
+    mutate('Cleared shifts for '+rangeText(week), wk=>{ STAFF.forEach(s=>wk.cells[s.id]=wk.cells[s.id].map(c=>c&&(c.t==='leave'||c.t==='leavep')?c:null)); });
+  }});
+};
+$('exportCsv').onclick=()=>{ closeMenu(); toast('Exported roster for '+rangeText(week)+' (CSV, '+totalShifts(getWeek(week))+' shifts)'); };
+function closeMenu(){ $('moreMenu').hidden=true; $('moreBtn').setAttribute('aria-expanded','false'); }
+$('moreBtn').onclick=e=>{ e.stopPropagation(); const o=$('moreMenu').hidden; $('moreMenu').hidden=!o; $('moreBtn').setAttribute('aria-expanded',o); if(o)$('exportCsv').focus(); };
+document.addEventListener('click',closeMenu);
+$('moreMenu').addEventListener('keydown',e=>{ if(e.key==='Escape'){closeMenu();$('moreBtn').focus();} });
+
+/* ---------- navigation ---------- */
+function go(w){ week=monday(w); showEmptyGrid=false; render(); $('range').focus(); announce('Showing '+rangeText(week)); }
+$('prev').onclick=()=>go(addDays(week,-7)); $('next').onclick=()=>go(addDays(week,7));
+$('today').onclick=()=>go(TODAY);
+$('vGrid').onclick=()=>{view='grid';render();}; $('vList').onclick=()=>{view='list';render();};
+$('q').oninput=e=>{ fQ=e.target.value.trim(); render(); $('q').focus(); };
+ROLES.forEach(r=>{ const o=document.createElement('option'); o.value=r; o.textContent=r; $('role').appendChild(o); });
+$('role').onchange=e=>{ fRole=e.target.value; render(); };
+$('retry').onclick=()=>{ force=null; loaded=false; render(); setTimeout(()=>{loaded=true;render();},500); };
+window.addEventListener('beforeunload',e=>{ if(dirtyPanel){ e.preventDefault(); e.returnValue=''; } });
+
+/* ---------- boot ---------- */
+render();
+if(force!=='loading') setTimeout(()=>{ loaded=true; render(); },500); else loaded=false;
+})();
+</script>
+</body>
+</html>

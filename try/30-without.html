@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Demo copy of benchmark/runs/2026-12-10-v070-claude-red/30-product-category-tree/run-1.html: fixed clock, compiled styles, nothing else. See benchmark/tools/demo-pages.mjs -->
+<script data-demo="clock">{const R=Date,o=new R(2026,11,15,10,12)-R.now(),now=()=>R.now()+o;Date=new Proxy(R,{construct:(t,a,n)=>Reflect.construct(t,a.length?a:[now()],n),apply:()=>new R(now()).toString(),get:(t,k)=>k==="now"?now:Reflect.get(t,k)})}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product Categories · Back Office</title>
+
+<style>
+  .row:focus-visible{outline:2px solid #4f46e5;outline-offset:-2px}
+  .chev{transition:transform .15s}
+  .chev.open{transform:rotate(90deg)}
+</style>
+<link rel="stylesheet" href="css/30-without.css" data-demo="styles">
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+<div class="min-h-screen flex flex-col">
+  <header class="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3">
+    <div class="flex items-center gap-2 text-sm text-slate-500">
+      <span>Catalog</span><span>/</span><span class="font-medium text-slate-900">Categories</span>
+    </div>
+    <div class="ml-auto flex items-center gap-2 w-full sm:w-auto">
+      <input id="search" type="search" placeholder="Search categories…" class="flex-1 sm:w-64 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <button id="addRoot" class="rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-3 py-1.5 whitespace-nowrap">+ New category</button>
+    </div>
+  </header>
+
+  <main class="flex-1 p-4 sm:p-6 grid gap-4 lg:grid-cols-[minmax(320px,420px)_1fr] items-start">
+    <section class="bg-white border border-slate-200 rounded-lg shadow-sm min-w-0">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+        <div>
+          <h1 class="text-base font-semibold">Category hierarchy</h1>
+          <p id="summary" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="flex gap-1 text-xs">
+          <button id="expandAll" class="px-2 py-1 rounded border border-slate-300 hover:bg-slate-50">Expand</button>
+          <button id="collapseAll" class="px-2 py-1 rounded border border-slate-300 hover:bg-slate-50">Collapse</button>
+        </div>
+      </div>
+      <div id="tree" role="tree" class="p-2 max-h-[70vh] overflow-auto"></div>
+    </section>
+
+    <section id="detail" class="bg-white border border-slate-200 rounded-lg shadow-sm min-w-0"></section>
+  </main>
+</div>
+<div id="toast" class="fixed bottom-4 right-4 bg-slate-900 text-white text-sm px-4 py-2 rounded-md shadow-lg hidden"></div>
+
+<script>
+let nid = 100;
+const mk = (id,name,count,status,desc,children=[]) => ({id,name,slug:name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),own:count,status,desc,children});
+let data = [
+  mk(1,'Electronics',0,'active','Consumer electronics and accessories.',[
+    mk(11,'Computers & Laptops',0,'active','Laptops, desktops and components.',[
+      mk(111,'Laptops',142,'active','Ultrabooks, gaming and business laptops.'),
+      mk(112,'Desktops',58,'active','Tower PCs, all-in-ones and mini PCs.'),
+      mk(113,'Monitors',96,'active','LED, OLED and gaming displays.'),
+      mk(114,'Components',211,'active','CPUs, GPUs, RAM and storage.')]),
+    mk(12,'Mobile Phones',87,'active','Smartphones and feature phones.',[
+      mk(121,'Smartphones',173,'active','Android and iOS devices.'),
+      mk(122,'Cases & Covers',324,'active','Protective cases and screen guards.')]),
+    mk(13,'Audio',0,'active','Headphones, speakers and microphones.',[
+      mk(131,'Headphones',129,'active','Over-ear, in-ear and wireless.'),
+      mk(132,'Speakers',74,'active','Bluetooth and smart speakers.')])]),
+  mk(2,'Home & Kitchen',0,'active','Appliances and household goods.',[
+    mk(21,'Small Appliances',112,'active','Blenders, kettles, air fryers.'),
+    mk(22,'Cookware',189,'active','Pots, pans and bakeware.'),
+    mk(23,'Furniture',0,'active','Indoor furniture.',[
+      mk(231,'Sofas',41,'active','Sofas and sectionals.'),
+      mk(232,'Desks & Chairs',83,'active','Office and home furniture.'),
+      mk(233,'Storage',67,'draft','Shelving and organizers.')])]),
+  mk(3,'Apparel',0,'active','Clothing and accessories.',[
+    mk(31,"Men's Clothing",264,'active','Shirts, trousers, outerwear.'),
+    mk(32,"Women's Clothing",318,'active','Dresses, tops, outerwear.'),
+    mk(33,'Footwear',156,'active','Sneakers, boots, sandals.'),
+    mk(34,'Seasonal Collection',38,'hidden','Out-of-season items kept hidden.')]),
+  mk(4,'Sports & Outdoors',64,'active','Fitness and outdoor equipment.',[
+    mk(41,'Camping',92,'active','Tents, sleeping bags, stoves.'),
+    mk(42,'Fitness Equipment',77,'active','Weights, mats, machines.')]),
+  mk(5,'Clearance',23,'hidden','Temporary clearance listings.')
+];
+let selected = 111, expanded = new Set([1,11,2,3]), query = '', dirty=false;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const total = n => n.own + n.children.reduce((a,c)=>a+total(c),0);
+function find(id, list=data, parent=null){ for(const n of list){ if(n.id===id) return {n,parent,list}; const r=find(id,n.children,n); if(r) return r;} return null;}
+function walk(list, fn, depth=0){ list.forEach(n=>{fn(n,depth); walk(n.children,fn,depth+1);}); }
+function matches(n){ const q=query.toLowerCase(); return n.name.toLowerCase().includes(q) || n.children.some(matches); }
+function pathOf(id){ const p=[]; let r=find(id); while(r){p.unshift(r.n); r=r.parent?find(r.parent.id):null;} return p; }
+const badge = s => ({active:'bg-emerald-50 text-emerald-700 ring-emerald-600/20',draft:'bg-amber-50 text-amber-700 ring-amber-600/20',hidden:'bg-slate-100 text-slate-600 ring-slate-500/20'}[s]);
+
+function renderTree(){
+  let html='', cnt=0;
+  const draw=(list,depth)=>list.forEach(n=>{
+    if(query && !matches(n)) return;
+    cnt++;
+    const open = query ? true : expanded.has(n.id), has=n.children.length;
+    const sel = n.id===selected;
+    html+=`<div role="treeitem" aria-expanded="${has?open:''}" aria-selected="${sel}">
+      <div class="row flex items-center gap-1 rounded-md pr-2 py-1.5 cursor-pointer ${sel?'bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200':'hover:bg-slate-50'}" style="padding-left:${depth*18+4}px" tabindex="0" data-id="${n.id}">
+        <button class="w-5 h-5 flex items-center justify-center text-slate-400 ${has?'':'invisible'}" data-toggle="${n.id}" aria-label="Toggle ${esc(n.name)}">
+          <svg class="chev ${open?'open':''} w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor"><path d="M7 4l7 6-7 6z"/></svg></button>
+        <span class="flex-1 truncate text-sm ${has?'font-medium':''}">${esc(n.name)}</span>
+        ${n.status!=='active'?`<span class="text-[10px] uppercase tracking-wide px-1.5 rounded ring-1 ring-inset ${badge(n.status)}">${n.status}</span>`:''}
+        <span class="text-xs tabular-nums text-slate-500 bg-slate-100 rounded-full px-2 py-0.5 min-w-[2.25rem] text-center">${total(n).toLocaleString()}</span>
+      </div></div>`;
+    if(has && open) draw(n.children,depth+1);
+  });
+  draw(data,0);
+  $('#tree').innerHTML = html || '<p class="p-6 text-sm text-slate-500 text-center">No categories match your search.</p>';
+  let c=0,p=0; walk(data,n=>{c++;p+=n.own;});
+  $('#summary').textContent = `${c} categories · ${p.toLocaleString()} products`;
+}
+
+function renderDetail(){
+  const r=find(selected), el=$('#detail');
+  if(!r){ el.innerHTML='<div class="p-10 text-center text-slate-500 text-sm">Select a category to view its details.</div>'; return; }
+  const n=r.n, path=pathOf(n.id), t=total(n);
+  const parents=[]; walk(data,(m,d)=>{ if(m.id!==n.id && !isDesc(n,m.id)) parents.push([m.id,'  '.repeat(d)+m.name]); });
+  el.innerHTML=`
+  <div class="px-5 py-4 border-b border-slate-200">
+    <nav class="text-xs text-slate-500 flex flex-wrap gap-1">${path.map((p,i)=>`<span>${esc(p.name)}</span>${i<path.length-1?'<span>›</span>':''}`).join('')}</nav>
+    <div class="mt-1 flex flex-wrap items-center gap-3">
+      <h2 class="text-lg font-semibold">${esc(n.name)}</h2>
+      <span class="text-xs px-2 py-0.5 rounded-full ring-1 ring-inset capitalize ${badge(n.status)}">${n.status}</span>
+    </div>
+  </div>
+  <div class="grid grid-cols-3 gap-3 p-5 border-b border-slate-200">
+    ${[['Total products',t],['Directly assigned',n.own],['Subcategories',n.children.length]].map(([l,v])=>`
+      <div class="rounded-lg border border-slate-200 px-3 py-2"><div class="text-xs text-slate-500">${l}</div><div class="text-xl font-semibold tabular-nums">${v.toLocaleString()}</div></div>`).join('')}
+  </div>
+  <form id="form" class="p-5 grid gap-4 sm:grid-cols-2">
+    <label class="text-sm sm:col-span-1">Name
+      <input name="name" value="${esc(n.name)}" required class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+    <label class="text-sm">URL slug
+      <input name="slug" value="${esc(n.slug)}" required pattern="[a-z0-9\\-]+" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"></label>
+    <label class="text-sm">Parent category
+      <select name="parent" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        <option value="0">— Top level —</option>
+        ${parents.map(([id,nm])=>`<option value="${id}" ${r.parent&&r.parent.id===id?'selected':''}>${esc(nm)}</option>`).join('')}
+      </select></label>
+    <label class="text-sm">Status
+      <select name="status" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        ${['active','draft','hidden'].map(s=>`<option value="${s}" ${n.status===s?'selected':''}>${s[0].toUpperCase()+s.slice(1)}</option>`).join('')}
+      </select></label>
+    <label class="text-sm sm:col-span-2">Description
+      <textarea name="desc" rows="3" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${esc(n.desc)}</textarea></label>
+    <div class="sm:col-span-2 flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200">
+      <button type="submit" class="rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2">Save changes</button>
+      <button type="button" id="addChild" class="rounded-md border border-slate-300 hover:bg-slate-50 text-sm px-4 py-2">Add subcategory</button>
+      <div class="ml-auto flex items-center gap-2" id="delArea">
+        <button type="button" id="del" class="rounded-md border border-red-200 text-red-700 hover:bg-red-50 text-sm px-4 py-2">Delete</button>
+      </div>
+    </div>
+  </form>
+  ${n.children.length?`<div class="px-5 pb-5"><h3 class="text-sm font-semibold mb-2">Subcategories</h3>
+    <div class="overflow-x-auto border border-slate-200 rounded-lg"><table class="w-full text-sm">
+      <thead class="bg-slate-50 text-xs text-slate-500 text-left"><tr><th class="px-3 py-2 font-medium">Name</th><th class="px-3 py-2 font-medium">Status</th><th class="px-3 py-2 font-medium text-right">Products</th></tr></thead>
+      <tbody class="divide-y divide-slate-100">${n.children.map(c=>`<tr class="hover:bg-slate-50 cursor-pointer" data-go="${c.id}"><td class="px-3 py-2">${esc(c.name)}</td><td class="px-3 py-2 capitalize">${c.status}</td><td class="px-3 py-2 text-right tabular-nums">${total(c).toLocaleString()}</td></tr>`).join('')}</tbody>
+    </table></div></div>`:''}`;
+
+  $('#form').onsubmit=e=>{
+    e.preventDefault();
+    const f=new FormData(e.target), pid=+f.get('parent');
+    n.name=f.get('name').trim(); n.slug=f.get('slug'); n.status=f.get('status'); n.desc=f.get('desc');
+    const curP=r.parent?r.parent.id:0;
+    if(pid!==curP){
+      r.list.splice(r.list.indexOf(n),1);
+      (pid?find(pid).n.children:data).push(n);
+      if(pid) expanded.add(pid);
+    }
+    toast('Category saved'); refresh();
+  };
+  $('#addChild').onclick=()=>addCat(n.id);
+  $('#del').onclick=()=>{
+    $('#delArea').innerHTML=`<span class="text-xs text-red-700">${t?`${t.toLocaleString()} products will become uncategorized. `:''}Delete${n.children.length?' with subcategories':''}?</span>
+      <button id="yes" class="rounded-md bg-red-600 text-white text-sm px-3 py-2">Confirm</button>
+      <button id="no" class="rounded-md border border-slate-300 text-sm px-3 py-2">Cancel</button>`;
+    $('#no').onclick=renderDetail;
+    $('#yes').onclick=()=>{ r.list.splice(r.list.indexOf(n),1); selected=r.parent?r.parent.id:(data[0]?data[0].id:null); toast('Category deleted'); refresh(); };
+  };
+}
+function isDesc(n,id){ return n.children.some(c=>c.id===id||isDesc(c,id)); }
+function addCat(pid){
+  const n=mk(++nid,'New category',0,'draft','');
+  (pid?find(pid).n.children:data).push(n);
+  if(pid) expanded.add(pid);
+  selected=n.id; refresh();
+  const i=document.querySelector('[name=name]'); i.focus(); i.select();
+}
+function refresh(){ renderTree(); renderDetail(); }
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.add('hidden'),2200); }
+
+$('#tree').addEventListener('click',e=>{
+  const tg=e.target.closest('[data-toggle]');
+  if(tg){ const id=+tg.dataset.toggle; expanded.has(id)?expanded.delete(id):expanded.add(id); renderTree(); return; }
+  const row=e.target.closest('[data-id]'); if(row){ selected=+row.dataset.id; refresh(); }
+});
+$('#tree').addEventListener('keydown',e=>{
+  const row=e.target.closest('[data-id]'); if(!row) return;
+  const id=+row.dataset.id, rows=[...document.querySelectorAll('#tree [data-id]')], i=rows.indexOf(row);
+  if(e.key==='Enter'||e.key===' '){ e.preventDefault(); selected=id; refresh(); document.querySelector(`#tree [data-id="${id}"]`).focus(); }
+  else if(e.key==='ArrowDown'){ e.preventDefault(); rows[i+1]&&rows[i+1].focus(); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); rows[i-1]&&rows[i-1].focus(); }
+  else if(e.key==='ArrowRight'){ expanded.add(id); renderTree(); document.querySelector(`#tree [data-id="${id}"]`).focus(); }
+  else if(e.key==='ArrowLeft'){ expanded.delete(id); renderTree(); document.querySelector(`#tree [data-id="${id}"]`).focus(); }
+});
+$('#detail').addEventListener('click',e=>{ const g=e.target.closest('[data-go]'); if(g){ selected=+g.dataset.go; refresh(); }});
+$('#search').oninput=e=>{ query=e.target.value.trim(); renderTree(); };
+$('#expandAll').onclick=()=>{ walk(data,n=>expanded.add(n.id)); renderTree(); };
+$('#collapseAll').onclick=()=>{ expanded.clear(); renderTree(); };
+$('#addRoot').onclick=()=>addCat(0);
+refresh();
+</script>
+</body>
+</html>

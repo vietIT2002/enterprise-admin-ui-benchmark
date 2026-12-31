@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- Demo copy of benchmark/runs/2026-12-10-v070-claude-red/31-user-access-admin/run-1.html: fixed clock, compiled styles, nothing else. See benchmark/tools/demo-pages.mjs -->
+<script data-demo="clock">{const R=Date,o=new R(2026,11,15,10,12)-R.now(),now=()=>R.now()+o;Date=new Proxy(R,{construct:(t,a,n)=>Reflect.construct(t,a.length?a:[now()],n),apply:()=>new R(now()).toString(),get:(t,k)=>k==="now"?now:Reflect.get(t,k)})}</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User Management – Admin Console</title>
+
+<link rel="stylesheet" href="css/31-without.css" data-demo="styles">
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+  <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div>
+      <p class="text-xs uppercase tracking-wide text-slate-500">Admin Console / Access</p>
+      <h1 class="text-2xl font-semibold">User management</h1>
+      <p class="text-sm text-slate-500">Manage accounts, roles and access for your organization.</p>
+    </div>
+    <button id="inviteBtn" class="inline-flex items-center gap-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">+ Invite user</button>
+  </header>
+
+  <div id="stats" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6"></div>
+
+  <div class="bg-white border border-slate-200 rounded-lg shadow-sm">
+    <div class="flex flex-wrap gap-3 p-4 border-b border-slate-200">
+      <input id="search" type="search" placeholder="Search by name or email" aria-label="Search users" class="flex-1 min-w-[200px] rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      <select id="roleFilter" aria-label="Filter by role" class="rounded-md border border-slate-300 px-3 py-2 text-sm bg-white">
+        <option value="">All roles</option><option>Admin</option><option>Manager</option><option>Editor</option><option>Viewer</option>
+      </select>
+      <select id="statusFilter" aria-label="Filter by status" class="rounded-md border border-slate-300 px-3 py-2 text-sm bg-white">
+        <option value="">All statuses</option><option>Active</option><option>Invited</option><option>Deactivated</option>
+      </select>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-4 py-3 font-medium">User</th>
+            <th class="px-4 py-3 font-medium">Role</th>
+            <th class="px-4 py-3 font-medium">Status</th>
+            <th class="px-4 py-3 font-medium">Last sign-in</th>
+            <th class="px-4 py-3 font-medium text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows" class="divide-y divide-slate-100"></tbody>
+      </table>
+      <p id="empty" class="hidden p-8 text-center text-slate-500 text-sm">No users match your filters.</p>
+    </div>
+    <div id="count" class="px-4 py-3 border-t border-slate-200 text-xs text-slate-500"></div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite" class="fixed bottom-5 right-5 hidden max-w-sm rounded-md bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"></div>
+
+<!-- Modal -->
+<div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+    <h2 id="mTitle" class="text-lg font-semibold"></h2>
+    <div id="mBody" class="mt-3 text-sm text-slate-600"></div>
+    <div class="mt-6 flex justify-end gap-2">
+      <button id="mCancel" class="rounded-md border border-slate-300 px-4 py-2 text-sm hover:bg-slate-50">Cancel</button>
+      <button id="mOk" class="rounded-md px-4 py-2 text-sm font-medium text-white"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const now = Date.now(), H = 3600e3, D = 24*H;
+let users = [
+  ["Priya Raman","priya.raman@northwind.io","Admin","Active",0.5*H],
+  ["Marcus Lindqvist","marcus.lindqvist@northwind.io","Admin","Active",3*H],
+  ["Elena Rossi","elena.rossi@northwind.io","Manager","Active",1*D],
+  ["James Okafor","james.okafor@northwind.io","Manager","Active",2*D],
+  ["Sofia Alvarez","sofia.alvarez@northwind.io","Editor","Active",5*H],
+  ["Daniel Kim","daniel.kim@northwind.io","Editor","Active",4*D],
+  ["Hannah Weiss","hannah.weiss@northwind.io","Editor","Deactivated",63*D],
+  ["Tomás Ferreira","tomas.ferreira@northwind.io","Viewer","Active",9*D],
+  ["Aisha Khan","aisha.khan@northwind.io","Viewer","Active",14*H],
+  ["Liam O'Brien","liam.obrien@northwind.io","Viewer","Invited",null],
+  ["Chen Wei","chen.wei@northwind.io","Manager","Active",6*D],
+  ["Olivia Martin","olivia.martin@northwind.io","Editor","Deactivated",118*D],
+  ["Noah Fischer","noah.fischer@northwind.io","Viewer","Invited",null],
+  ["Yuki Tanaka","yuki.tanaka@northwind.io","Editor","Active",27*D],
+].map((u,i)=>({id:i+1,name:u[0],email:u[1],role:u[2],status:u[3],last:u[4]==null?null:now-u[4]}));
+let nextId = 100;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initials = n => n.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+const rel = t => {
+  if(t==null) return 'Never';
+  const d = Date.now()-t, m = Math.floor(d/6e4);
+  if(m<1) return 'Just now'; if(m<60) return m+' min ago';
+  const h = Math.floor(m/60); if(h<24) return h+' hr ago';
+  const dd = Math.floor(h/24); if(dd<30) return dd+(dd===1?' day ago':' days ago');
+  return new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+};
+const roleCls = {Admin:'bg-purple-50 text-purple-700 ring-purple-600/20',Manager:'bg-blue-50 text-blue-700 ring-blue-600/20',Editor:'bg-teal-50 text-teal-700 ring-teal-600/20',Viewer:'bg-slate-100 text-slate-600 ring-slate-500/20'};
+const statCls = {Active:['bg-emerald-50 text-emerald-700 ring-emerald-600/20','bg-emerald-500'],Invited:['bg-amber-50 text-amber-700 ring-amber-600/20','bg-amber-500'],Deactivated:['bg-slate-100 text-slate-600 ring-slate-500/20','bg-slate-400']};
+
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hidden');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hidden'),3500);}
+
+function render(){
+  const q=$('search').value.trim().toLowerCase(), r=$('roleFilter').value, s=$('statusFilter').value;
+  const list=users.filter(u=>(!q||u.name.toLowerCase().includes(q)||u.email.toLowerCase().includes(q))&&(!r||u.role===r)&&(!s||u.status===s));
+  $('rows').innerHTML=list.map(u=>{
+    const sc=statCls[u.status];
+    const deact=u.status==='Deactivated';
+    const btn='rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+    return `<tr class="hover:bg-slate-50 ${deact?'text-slate-500':''}">
+      <td class="px-4 py-3"><div class="flex items-center gap-3">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-semibold text-slate-600">${esc(initials(u.name))}</span>
+        <div class="min-w-0"><div class="font-medium ${deact?'':'text-slate-900'}">${esc(u.name)}</div><div class="text-xs text-slate-500 truncate">${esc(u.email)}</div></div></div></td>
+      <td class="px-4 py-3"><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${roleCls[u.role]}">${u.role}</span></td>
+      <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${sc[0]}"><span class="h-1.5 w-1.5 rounded-full ${sc[1]}"></span>${u.status}</span></td>
+      <td class="px-4 py-3 whitespace-nowrap" title="${u.last?new Date(u.last).toLocaleString():''}">${rel(u.last)}</td>
+      <td class="px-4 py-3"><div class="flex justify-end gap-2">
+        ${u.status==='Invited'?`<button class="${btn}" data-a="resend" data-id="${u.id}">Resend invite</button>`:`<button class="${btn}" data-a="reset" data-id="${u.id}" ${deact?'disabled style="opacity:.4;cursor:not-allowed"':''}>Reset password</button>`}
+        ${deact?`<button class="${btn}" data-a="reactivate" data-id="${u.id}">Reactivate</button>`:`<button class="${btn} text-red-700 border-red-200 hover:bg-red-50" data-a="deactivate" data-id="${u.id}">Deactivate</button>`}
+      </div></td></tr>`;
+  }).join('');
+  $('empty').classList.toggle('hidden',list.length>0);
+  $('count').textContent=`Showing ${list.length} of ${users.length} users`;
+  const c=k=>users.filter(u=>u.status===k).length;
+  $('stats').innerHTML=[['Total users',users.length],['Active',c('Active')],['Pending invites',c('Invited')],['Deactivated',c('Deactivated')]]
+    .map(([l,v])=>`<div class="rounded-lg border border-slate-200 bg-white p-4"><div class="text-xs text-slate-500">${l}</div><div class="mt-1 text-2xl font-semibold">${v}</div></div>`).join('');
+}
+
+let onOk=null, lastFocus=null;
+function openModal({title,body,ok,cls,action}){
+  lastFocus=document.activeElement;
+  $('mTitle').textContent=title; $('mBody').innerHTML=body;
+  const b=$('mOk'); b.textContent=ok; b.className='rounded-md px-4 py-2 text-sm font-medium text-white '+cls;
+  onOk=action; $('modal').classList.remove('hidden'); $('modal').classList.add('flex');
+  const f=$('mBody').querySelector('input,select'); (f||$('mCancel')).focus();
+}
+function closeModal(){$('modal').classList.add('hidden');$('modal').classList.remove('flex');onOk=null;if(lastFocus)lastFocus.focus();}
+$('mCancel').onclick=closeModal;
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&onOk)closeModal();});
+$('mOk').onclick=()=>{if(onOk&&onOk()!==false)closeModal();};
+
+$('inviteBtn').onclick=()=>openModal({
+  title:'Invite user',ok:'Send invite',cls:'bg-indigo-600 hover:bg-indigo-700',
+  body:`<label class="block text-xs font-medium text-slate-700">Email address</label>
+    <input id="iEmail" type="email" placeholder="name@company.com" class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    <label class="mt-3 block text-xs font-medium text-slate-700">Role</label>
+    <select id="iRole" class="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"><option>Viewer</option><option>Editor</option><option>Manager</option><option>Admin</option></select>
+    <p id="iErr" class="mt-2 hidden text-xs text-red-600"></p>`,
+  action:()=>{
+    const email=$('iEmail').value.trim().toLowerCase(), role=$('iRole').value, err=$('iErr');
+    const bad=m=>{err.textContent=m;err.classList.remove('hidden');return false;};
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return bad('Enter a valid email address.');
+    if(users.some(u=>u.email===email)) return bad('A user with this email already exists.');
+    const name=email.split('@')[0].split(/[._-]/).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+    users.unshift({id:nextId++,name,email,role,status:'Invited',last:null});
+    render(); toast('Invitation sent to '+email);
+  }});
+
+$('rows').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-a]'); if(!b||b.disabled) return;
+  const u=users.find(x=>x.id==b.dataset.id), a=b.dataset.a;
+  if(a==='deactivate'){
+    const lastAdmin=u.role==='Admin'&&users.filter(x=>x.role==='Admin'&&x.status==='Active').length<2;
+    if(lastAdmin) return toast('Cannot deactivate the last active administrator.');
+    openModal({title:'Deactivate account',ok:'Deactivate',cls:'bg-red-600 hover:bg-red-700',
+      body:`<strong>${esc(u.name)}</strong> will be signed out immediately and won't be able to sign in. Their data is retained and you can reactivate the account at any time.`,
+      action:()=>{u.status='Deactivated';render();toast(u.name+' was deactivated.');}});
+  } else if(a==='reactivate'){
+    u.status='Active'; render(); toast(u.name+' was reactivated.');
+  } else if(a==='reset'){
+    openModal({title:'Reset password',ok:'Send reset link',cls:'bg-indigo-600 hover:bg-indigo-700',
+      body:`A password reset link will be emailed to <strong>${esc(u.email)}</strong>. The current password stays valid until the link is used; existing sessions will be signed out.`,
+      action:()=>{toast('Reset link sent to '+u.email);}});
+  } else if(a==='resend'){
+    toast('Invitation re-sent to '+u.email);
+  }
+});
+['search','roleFilter','statusFilter'].forEach(id=>$(id).addEventListener('input',render));
+render();
+</script>
+</body>
+</html>
